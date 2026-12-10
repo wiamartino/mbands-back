@@ -1,5 +1,6 @@
-version: '3.8'
-
+# Local development stack: PostgreSQL + the API.
+# Copy .env.example to .env first. Inside this stack the API reaches the
+# database at host "db", so DATABASE_URL from .env is overridden below.
 services:
   db:
     image: postgres:15-alpine
@@ -7,12 +8,16 @@ services:
     environment:
       POSTGRES_USER: ${DB_USERNAME:-appuser}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-appuser}
-      POSTGRES_DB: ${DB_NAME:-name_db}
+      POSTGRES_DB: ${DB_NAME:-mbands_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
     ports:
       - '5432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   app:
     build:
@@ -20,18 +25,23 @@ services:
       dockerfile: Dockerfile
     container_name: mbands_back_app
     env_file:
-      - .env
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://${DB_USERNAME:-appuser}:${DB_PASSWORD:-appuser}@db:5432/${DB_NAME:-mbands_db}
+      # The image defaults to production, which refuses to start without
+      # HTTPS; local compose runs in development over plain HTTP by default
+      NODE_ENV: ${NODE_ENV:-development}
+      HTTPS_ENABLED: ${HTTPS_ENABLED:-false}
+      SSL_CERT_PATH: /app/certs/certificate.pem
+      SSL_KEY_PATH: /app/certs/private-key.pem
     ports:
       - '${PORT:-3000}:${PORT:-3000}'
-      - '${HTTPS_PORT:-3443}:${HTTPS_PORT:-3443}'
     volumes:
-      - ./certs:/app/certs
+      - ./certs:/app/certs:ro
     depends_on:
-      - db
-    environment:
-      HTTPS_ENABLED: ${HTTPS_ENABLED:-true}
-      SSL_CERT_PATH: ${SSL_CERT_PATH:-/app/certs/certificate.pem}
-      SSL_KEY_PATH: ${SSL_KEY_PATH:-/app/certs/private-key.pem}
+      db:
+        condition: service_healthy
 
 volumes:
   postgres_data:
