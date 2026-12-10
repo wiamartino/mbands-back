@@ -1,5 +1,5 @@
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { NestFactory, Reflector } from '@nestjs/core';
+import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import helmet from 'helmet';
@@ -16,7 +16,7 @@ async function bootstrap() {
   // Setup HTTPS if enabled
   const httpsEnabled = process.env.HTTPS_ENABLED === 'true';
   const isProduction = process.env.NODE_ENV === 'production';
-  
+
   if (httpsEnabled) {
     const certPath = process.env.SSL_CERT_PATH || './certs/certificate.pem';
     const keyPath = process.env.SSL_KEY_PATH || './certs/private-key.pem';
@@ -53,7 +53,11 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   // Global logging interceptor
-  app.useGlobalInterceptors(new LoggingInterceptor());
+  app.useGlobalInterceptors(
+    new LoggingInterceptor(),
+    // Applies @Exclude() so password/refresh-token hashes never leave the API
+    new ClassSerializerInterceptor(app.get(Reflector)),
+  );
 
   // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
