@@ -102,14 +102,12 @@ describe('AuthController', () => {
       expect(authService.login).not.toHaveBeenCalled();
     });
 
-    it('should throw BadRequestException for service errors', async () => {
+    it('should propagate unexpected service errors', async () => {
       mockAuthService.validateUser.mockRejectedValue(
         new Error('Service error'),
       );
 
-      await expect(controller.login(loginDto)).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(controller.login(loginDto)).rejects.toThrow('Service error');
     });
 
     it('should preserve UnauthorizedException from service', async () => {

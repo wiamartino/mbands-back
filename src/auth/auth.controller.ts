@@ -41,21 +41,15 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 requests per minute
   @Post('login')
   async login(@Body() loginDto: LoginDto): Promise<AuthResponseDto> {
-    try {
-      const validatedUser = await this.authService.validateUser(
-        loginDto.username,
-        loginDto.password,
-      );
-      if (!validatedUser) {
-        throw new UnauthorizedException('Invalid username or password');
-      }
-      return this.authService.login(validatedUser);
-    } catch (error) {
-      if (error instanceof UnauthorizedException) {
-        throw error;
-      }
-      throw new BadRequestException('Login failed');
+    const validatedUser = await this.authService.validateUser(
+      loginDto.username,
+      loginDto.password,
+    );
+    // Same response for unknown user, wrong password and inactive account
+    if (!validatedUser) {
+      throw new UnauthorizedException('Invalid username or password');
     }
+    return this.authService.login(validatedUser);
   }
 
   @ApiOperation({ summary: 'User registration' })
