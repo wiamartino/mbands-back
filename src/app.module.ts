@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import * as Joi from 'joi';
+import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HealthModule } from './health/health.module';
@@ -36,12 +37,34 @@ import { Country } from './countries/entities/country.entity';
         FRONTEND_URL: Joi.string().uri().optional(),
         JWT_SECRET: Joi.string().min(16).required(),
         DATABASE_URL: Joi.string().required(),
+        LOG_LEVEL: Joi.string()
+          .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
+          .optional(),
+        THROTTLE_TTL: Joi.number().integer().min(1).default(60000),
+        THROTTLE_LIMIT: Joi.number().integer().min(1).default(100),
+        BCRYPT_ROUNDS: Joi.number().integer().min(10).max(15).default(10),
       }),
     }),
+    LoggerModule.forRoot({
+      pinoHttp: {
+        level:
+          process.env.LOG_LEVEL ||
+          (process.env.NODE_ENV === 'production'
+            ? 'info'
+            : process.env.NODE_ENV === 'test'
+              ? 'silent'
+              : 'debug'),
+        // Requests are already logged (with sensitive fields redacted) by
+        // LoggingInterceptor; don't log each one a second time
+        autoLogging: false,
+        redact: ['req.headers.authorization', 'req.headers.cookie'],
+      },
+    }),
+    // Global default; auth routes tighten it with @Throttle()
     ThrottlerModule.forRoot([
       {
-        ttl: 60000, // 1 minute
-        limit: 100, // max 100 requests per minute (global default)
+        ttl: Number(process.env.THROTTLE_TTL) || 60000,
+        limit: Number(process.env.THROTTLE_LIMIT) || 100,
       },
     ]),
     TypeOrmModule.forRootAsync({

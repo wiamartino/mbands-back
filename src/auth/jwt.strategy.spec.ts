@@ -1,13 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { UnauthorizedException } from '@nestjs/common';
 import { JwtStrategy } from './jwt.strategy';
 import { UsersService } from '../users/users.service';
 
 describe('JwtStrategy', () => {
   let strategy: JwtStrategy;
   let usersService: UsersService;
-  let configService: ConfigService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -35,7 +33,6 @@ describe('JwtStrategy', () => {
 
     strategy = module.get<JwtStrategy>(JwtStrategy);
     usersService = module.get<UsersService>(UsersService);
-    configService = module.get<ConfigService>(ConfigService);
   });
 
   it('should be defined', () => {

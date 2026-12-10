@@ -1,14 +1,17 @@
 import { NestFactory, Reflector } from '@nestjs/core';
-import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
+import {
+  ClassSerializerInterceptor,
+  Logger,
+  ValidationPipe,
+} from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import helmet from 'helmet';
 import * as compression from 'compression';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
-import { Logger } from 'nestjs-pino';
+import { Logger as PinoLogger } from 'nestjs-pino';
 import * as fs from 'fs';
-import * as https from 'https';
 
 async function bootstrap() {
   let app;
@@ -35,7 +38,7 @@ async function bootstrap() {
       if (isProduction) {
         throw new Error(`HTTPS enforced in production: ${errorMsg}`);
       }
-      console.warn(`${errorMsg}. Running in HTTP mode.`);
+      Logger.warn(`${errorMsg}. Running in HTTP mode.`, 'Bootstrap');
       app = await NestFactory.create(AppModule, { bufferLogs: true });
     }
   } else {
@@ -44,7 +47,8 @@ async function bootstrap() {
     }
     app = await NestFactory.create(AppModule, { bufferLogs: true });
   }
-  // app.useLogger(app.get(Logger)); // Commented out - LoggerModule not configured
+  // Structured JSON logs (nestjs-pino); buffered startup logs are flushed here
+  app.useLogger(app.get(PinoLogger));
 
   // Global prefix for APIs
   app.setGlobalPrefix('v1');
@@ -113,7 +117,9 @@ async function bootstrap() {
   const port = Number(process.env.PORT) || 3000;
   await app.listen(port);
   const protocol = httpsEnabled ? 'https' : 'http';
-  console.log(`Application is running on: ${protocol}://localhost:${port}`);
-  console.log(`Swagger documentation: ${protocol}://localhost:${port}/api`);
+  Logger.log(`Listening on ${protocol}://localhost:${port}/v1`, 'Bootstrap');
+  if (process.env.NODE_ENV !== 'production') {
+    Logger.log(`Swagger: ${protocol}://localhost:${port}/api`, 'Bootstrap');
+  }
 }
 bootstrap();

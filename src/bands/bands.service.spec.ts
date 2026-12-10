@@ -1,9 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository, DeleteResult, DataSource } from 'typeorm';
+import { Repository, DataSource } from 'typeorm';
 import { BandsService } from './bands.service';
-import { Band } from './entities/band.entity';
 import { Country } from '../countries/entities/country.entity';
 import { CreateBandDto } from './dto/create-band.dto';
 import { UpdateBandDto } from './dto/update-band.dto';

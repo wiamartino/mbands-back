@@ -62,7 +62,8 @@ export class AuthService {
     const { username, password, email, firstName, lastName } = registerDto;
 
     try {
-      const hashedPassword = await bcrypt.hash(password, 10);
+      const rounds = Number(this.configService.get('BCRYPT_ROUNDS')) || 10;
+      const hashedPassword = await bcrypt.hash(password, rounds);
       const newUser: Partial<User> = {
         username,
         password: hashedPassword,

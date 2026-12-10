@@ -1,14 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CountriesService } from './countries.service';
-import { getRepositoryToken } from '@nestjs/typeorm';
 import { Country } from './entities/country.entity';
-import { Repository } from 'typeorm';
 import { NotFoundException } from '@nestjs/common';
 import { CountriesRepository } from './countries.repository';
 
 describe('CountriesService', () => {
   let service: CountriesService;
-  let repository: CountriesRepository;
 
   const mockCountriesRepository = {
     create: jest.fn(),
@@ -38,7 +35,6 @@ describe('CountriesService', () => {
     }).compile();
 
     service = module.get<CountriesService>(CountriesService);
-    repository = module.get<CountriesRepository>(CountriesRepository);
   });
 
   it('should be defined', () => {
