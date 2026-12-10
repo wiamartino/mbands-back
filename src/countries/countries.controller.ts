@@ -14,13 +14,17 @@ import { CountriesService } from './countries.service';
 import { CreateCountryDto } from './dto/create-country.dto';
 import { UpdateCountryDto } from './dto/update-country.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles/roles.guard';
+import { RequireRole } from '../auth/roles/require-role.decorator';
+import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
 @Controller('countries')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class CountriesController {
   constructor(private readonly countriesService: CountriesService) {}
 
+  @RequireRole(RoleName.Admin)
   @Post()
   create(@Body() createCountryDto: CreateCountryDto) {
     return this.countriesService.create(createCountryDto);
@@ -51,6 +55,7 @@ export class CountriesController {
     return this.countriesService.findOne(id);
   }
 
+  @RequireRole(RoleName.Admin)
   @Patch(':id')
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -59,11 +64,13 @@ export class CountriesController {
     return this.countriesService.update(id, updateCountryDto);
   }
 
+  @RequireRole(RoleName.Admin)
   @Delete(':id')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.countriesService.remove(id);
   }
 
+  @RequireRole(RoleName.Admin)
   @Patch(':id/deactivate')
   softRemove(@Param('id', ParseIntPipe) id: number) {
     return this.countriesService.softRemove(id);

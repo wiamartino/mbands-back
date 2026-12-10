@@ -14,13 +14,17 @@ import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles/roles.guard';
+import { RequireRole } from '../auth/roles/require-role.decorator';
+import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
 @Controller('events')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
 
+  @RequireRole(RoleName.Editor)
   @Post()
   create(@Body() createEventDto: CreateEventDto) {
     return this.eventsService.create(createEventDto);
@@ -36,6 +40,7 @@ export class EventsController {
     return this.eventsService.findOne(id);
   }
 
+  @RequireRole(RoleName.Editor)
   @Patch(':id')
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -44,6 +49,7 @@ export class EventsController {
     return this.eventsService.update(id, updateEventDto);
   }
 
+  @RequireRole(RoleName.Admin)
   @Delete(':id')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.eventsService.remove(id);

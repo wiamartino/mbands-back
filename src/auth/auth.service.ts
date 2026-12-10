@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ForbiddenException,
   Injectable,
   ConflictException,
   UnauthorizedException,
@@ -9,7 +11,13 @@ import * as bcrypt from 'bcrypt';
 import { createHash, timingSafeEqual } from 'crypto';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
-import { RegisterDto, AuthResponseDto, UserResponseDto } from './dto';
+import {
+  RegisterDto,
+  AuthResponseDto,
+  UserResponseDto,
+  ChangePasswordDto,
+} from './dto';
+import { DEFAULT_ROLE } from './roles/role-name.enum';
 
 // Used to keep login timing similar whether or not the username exists
 const DUMMY_PASSWORD_HASH =
@@ -62,8 +70,8 @@ export class AuthService {
     const { username, password, email, firstName, lastName } = registerDto;
 
     try {
-      const rounds = Number(this.configService.get('BCRYPT_ROUNDS')) || 10;
-      const hashedPassword = await bcrypt.hash(password, rounds);
+      const hashedPassword = await this.hashPassword(password);
+      const roles = await this.userService.findRoles([DEFAULT_ROLE]);
       const newUser: Partial<User> = {
         username,
         password: hashedPassword,
@@ -71,6 +79,7 @@ export class AuthService {
         firstName: firstName || null,
         lastName: lastName || null,
         isActive: true,
+        roles,
       };
 
       const user = await this.userService.create(newUser as User);
@@ -89,7 +98,7 @@ export class AuthService {
     const refreshPayload = this.verifyRefreshToken(refreshToken);
     const user = await this.userService.findById(refreshPayload.sub);
 
-    if (!user?.refreshTokenHash) {
+    if (!user?.refreshTokenHash || !user.isActive) {
       throw new UnauthorizedException('Refresh token is not valid');
     }
 
@@ -105,6 +114,67 @@ export class AuthService {
     }
 
     return this.buildAuthResponse(user);
+  }
+
+  /** Ends all of the user's sessions (refresh and access tokens). */
+  async logout(userId: number): Promise<void> {
+    await this.userService.endSessions(userId);
+  }
+
+  async getProfile(userId: number): Promise<UserResponseDto> {
+    const user = await this.userService.findById(userId);
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+    return this.toUserResponse(user);
+  }
+
+  /**
+   * Changes the password, ends every existing session and returns a new
+   * token pair so the caller stays logged in.
+   */
+  async changePassword(
+    userId: number,
+    dto: ChangePasswordDto,
+  ): Promise<AuthResponseDto> {
+    const user = await this.userService.findById(userId);
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    const matches = await bcrypt.compare(dto.currentPassword, user.password);
+    if (!matches) {
+      throw new ForbiddenException('Current password is incorrect');
+    }
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException(
+        'New password must differ from the current one',
+      );
+    }
+
+    await this.userService.updatePassword(
+      userId,
+      await this.hashPassword(dto.newPassword),
+    );
+    return this.buildAuthResponse(user);
+  }
+
+  private hashPassword(password: string): Promise<string> {
+    const rounds = Number(this.configService.get('BCRYPT_ROUNDS')) || 10;
+    return bcrypt.hash(password, rounds);
+  }
+
+  private toUserResponse(user: User): UserResponseDto {
+    return {
+      id: user.userId.toString(),
+      username: user.username,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      isActive: user.isActive,
+      createdAt: user.createdAt,
+      roles: (user.roles ?? []).map((role) => role.name),
+    };
   }
 
   private verifyRefreshToken(token: string) {
@@ -139,20 +209,10 @@ export class AuthService {
       refreshExpiresAt,
     );
 
-    const userResponse: UserResponseDto = {
-      id: user.userId.toString(),
-      username: user.username,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      isActive: user.isActive,
-      createdAt: user.createdAt,
-    };
-
     return {
       access_token: accessToken,
       refresh_token: refreshToken,
-      user: userResponse,
+      user: this.toUserResponse(user),
     };
   }
 

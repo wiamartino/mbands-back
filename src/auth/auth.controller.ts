@@ -7,11 +7,29 @@ import {
   BadRequestException,
   HttpCode,
   HttpStatus,
+  Get,
+  Patch,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBody } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBody,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { LoginDto, RegisterDto, AuthResponseDto, RefreshTokenDto } from './dto';
+import {
+  LoginDto,
+  RegisterDto,
+  AuthResponseDto,
+  RefreshTokenDto,
+  ChangePasswordDto,
+  UserResponseDto,
+} from './dto';
+import { JwtAuthGuard } from './jwt-auth.guard';
+import { AuthUser, CurrentUser } from './current-user.decorator';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -104,5 +122,46 @@ export class AuthController {
     @Body() refreshTokenDto: RefreshTokenDto,
   ): Promise<AuthResponseDto> {
     return this.authService.refreshTokens(refreshTokenDto.refresh_token);
+  }
+
+  @ApiOperation({ summary: 'Log out: end all sessions of the current user' })
+  @ApiBearerAuth('access-token')
+  @ApiResponse({ status: 204, description: 'Logged out' })
+  @ApiResponse({ status: 401, description: 'Not logged in' })
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Post('logout')
+  async logout(@CurrentUser() user: AuthUser): Promise<void> {
+    await this.authService.logout(user.userId);
+  }
+
+  @ApiOperation({ summary: 'Current user profile, including roles' })
+  @ApiBearerAuth('access-token')
+  @ApiResponse({ status: 200, type: UserResponseDto })
+  @ApiResponse({ status: 401, description: 'Not logged in' })
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  async me(@CurrentUser() user: AuthUser): Promise<UserResponseDto> {
+    return this.authService.getProfile(user.userId);
+  }
+
+  @ApiOperation({
+    summary: 'Change password',
+    description:
+      'Ends every existing session and returns a new token pair for this one.',
+  })
+  @ApiBearerAuth('access-token')
+  @ApiBody({ type: ChangePasswordDto })
+  @ApiResponse({ status: 200, type: AuthResponseDto })
+  @ApiResponse({ status: 400, description: 'Weak or unchanged password' })
+  @ApiResponse({ status: 403, description: 'Current password is incorrect' })
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Patch('password')
+  async changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<AuthResponseDto> {
+    return this.authService.changePassword(user.userId, dto);
   }
 }

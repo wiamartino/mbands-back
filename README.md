@@ -3,8 +3,47 @@
 REST API for music bands: bands, albums, songs, members, events and countries,
 with JWT authentication. Built with NestJS, TypeORM and PostgreSQL.
 
-All routes are under `/v1`. Everything except `/v1/auth/*` and `/v1/health`
-requires an `Authorization: Bearer <access_token>` header.
+All routes are under `/v1`. Everything except register, login, refresh and
+`/v1/health` requires an `Authorization: Bearer <access_token>` header.
+
+## Roles
+
+Each role includes everything the roles below it can do.
+
+| Role | Can |
+| --- | --- |
+| `viewer` | Read all resources; read their own profile. New accounts get this role. |
+| `editor` | Also create and update bands, albums, songs, members and events. |
+| `admin` | Also delete any resource, create/update/delete countries, and manage users. |
+
+Create the first admin from the command line (the user must exist):
+
+```bash
+npm run user:role -- <username> admin
+# in the Docker image
+docker compose exec app npm run user:role:prod -- <username> admin
+```
+
+After that, admins manage roles through the API.
+
+## Account and user endpoints
+
+| Endpoint | Who | What |
+| --- | --- | --- |
+| `POST /v1/auth/register` | anyone | Create an account (role `viewer`) |
+| `POST /v1/auth/login` | anyone | Get an access and refresh token |
+| `POST /v1/auth/refresh` | anyone | Exchange a refresh token for a new pair |
+| `GET /v1/auth/me` | logged in | Current user, including `roles` |
+| `POST /v1/auth/logout` | logged in | End all sessions: access and refresh tokens stop working at once |
+| `PATCH /v1/auth/password` | logged in | `{ currentPassword, newPassword }`; ends other sessions and returns a new token pair |
+| `GET /v1/users/:username` | self or admin | User profile |
+| `GET /v1/users` | admin | List users (paginated) |
+| `PUT /v1/users/:username/roles` | admin | `{ "roles": ["editor"] }` replaces the user's roles |
+| `PATCH /v1/users/:username/status` | admin | `{ "isActive": false }` deactivates the account and ends its sessions |
+
+Requests without a valid token return 401; requests from a user whose role
+is too low return 403. Role changes and deactivation take effect on the
+user's next request.
 
 ## Getting started
 
@@ -45,7 +84,8 @@ Inside the stack the API reaches the database at host `db`; compose sets
 | `npm run migration:run` | Apply pending migrations (ts-node) |
 | `npm run migration:generate -- src/migrations/Name` | Generate a migration from entity changes |
 | `npm run migration:revert` | Revert the last migration |
-| `npm run seed` | Load sample data |
+| `npm run seed` | Load sample data (password from `SEED_PASSWORD`, or a random one that is printed) |
+| `npm run user:role -- <username> <role...>` | Set a user's roles (`viewer`, `editor`, `admin`) |
 | `npm run certs:dev` | Create a self-signed certificate in `certs/` for local HTTPS |
 
 ## Database and migrations
@@ -103,6 +143,10 @@ Optional:
   (stricter on login, register and refresh).
 - Credentials: passwords hashed with bcrypt; refresh tokens stored as
   SHA-256 hashes; password and token hashes never appear in API responses.
+  Logout, password change and deactivation end existing sessions
+  immediately, not when the access token expires.
+- Authorization: role-based (`viewer` < `editor` < `admin`), checked on
+  every request against the current roles in the database.
 - Concurrency: optimistic locking (version columns) on bands, albums and
   events; updates of a stale version return 409.
 - Soft delete on every resource; deleting twice is safe.

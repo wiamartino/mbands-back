@@ -2,11 +2,17 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service';
 import { UsersRepository } from './users.repository';
 import { User } from './entities/user.entity';
+import { Role } from './entities/role.entity';
+import { NotFoundException } from '@nestjs/common';
+import { In } from 'typeorm';
+import { RoleName } from '../auth/roles/role-name.enum';
 
 const mockUsersRepository = {
   findOne: jest.fn(),
   save: jest.fn(),
   update: jest.fn(),
+  find: jest.fn(),
+  manager: { find: jest.fn() },
 };
 
 describe('UsersService', () => {
@@ -166,6 +172,63 @@ describe('UsersService', () => {
       expect(mockUsersRepository.update).toHaveBeenCalledWith(1, {
         refreshTokenHash: 'tokenHash',
         refreshTokenExpiresAt: null,
+      });
+    });
+  });
+
+  describe('findRoles', () => {
+    it('returns roles by name', async () => {
+      const roles = [{ id: 2, name: 'editor' }];
+      mockUsersRepository.manager.find.mockResolvedValue(roles);
+
+      await expect(
+        service.findRoles([RoleName.Editor, RoleName.Editor]),
+      ).resolves.toEqual(roles);
+      expect(mockUsersRepository.manager.find).toHaveBeenCalledWith(Role, {
+        where: { name: In(['editor']) },
+      });
+    });
+
+    it('throws NotFoundException naming missing roles', async () => {
+      mockUsersRepository.manager.find.mockResolvedValue([{ name: 'viewer' }]);
+      await expect(
+        service.findRoles([RoleName.Viewer, RoleName.Admin]),
+      ).rejects.toThrow(new NotFoundException('Roles not found: admin'));
+    });
+  });
+
+  describe('session control', () => {
+    it('endSessions clears the refresh token and sets the cutoff', async () => {
+      await service.endSessions(3);
+      expect(mockUsersRepository.update).toHaveBeenCalledWith(3, {
+        refreshTokenHash: null,
+        refreshTokenExpiresAt: null,
+        tokensValidAfter: expect.any(Date),
+      });
+    });
+
+    it('updatePassword stores the hash and ends sessions', async () => {
+      await service.updatePassword(3, 'hash');
+      expect(mockUsersRepository.update).toHaveBeenCalledWith(3, {
+        password: 'hash',
+        refreshTokenHash: null,
+        refreshTokenExpiresAt: null,
+        tokensValidAfter: expect.any(Date),
+      });
+    });
+
+    it('deactivating ends sessions; reactivating does not', async () => {
+      await service.setActive(3, false);
+      expect(mockUsersRepository.update).toHaveBeenLastCalledWith(3, {
+        isActive: false,
+        refreshTokenHash: null,
+        refreshTokenExpiresAt: null,
+        tokensValidAfter: expect.any(Date),
+      });
+
+      await service.setActive(3, true);
+      expect(mockUsersRepository.update).toHaveBeenLastCalledWith(3, {
+        isActive: true,
       });
     });
   });

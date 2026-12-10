@@ -36,6 +36,7 @@ describe('AuthService - Race Condition Fixes', () => {
             findByEmail: jest.fn(),
             findById: jest.fn(),
             create: jest.fn(),
+            findRoles: jest.fn().mockResolvedValue([{ id: 1, name: 'viewer' }]),
             updateLastLogin: jest.fn(),
             updateRefreshToken: jest.fn(),
             updateRefreshTokenAndLastLogin: jest.fn(),

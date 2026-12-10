@@ -27,7 +27,9 @@
     "migration:run": "typeorm-ts-node-commonjs -d src/data-source.ts migration:run",
     "migration:revert": "typeorm-ts-node-commonjs -d src/data-source.ts migration:revert",
     "migration:run:prod": "typeorm -d dist/data-source.js migration:run",
-    "certs:dev": "sh scripts/generate-dev-certs.sh"
+    "certs:dev": "sh scripts/generate-dev-certs.sh",
+    "user:role": "ts-node -r tsconfig-paths/register src/scripts/set-role.ts",
+    "user:role:prod": "node dist/scripts/set-role.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.9",

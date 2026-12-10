@@ -44,6 +44,9 @@ describe('AuthController', () => {
     validateUser: jest.fn(),
     login: jest.fn(),
     register: jest.fn(),
+    logout: jest.fn(),
+    getProfile: jest.fn(),
+    changePassword: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -162,6 +165,36 @@ describe('AuthController', () => {
       await expect(controller.register(registerDto)).rejects.toThrow(
         BadRequestException,
       );
+    });
+  });
+
+  describe('account endpoints', () => {
+    const current = {
+      userId: 5,
+      username: 'me',
+      email: 'me@example.com',
+      roles: ['viewer'],
+    };
+
+    it('logout ends the current user sessions', async () => {
+      await controller.logout(current);
+      expect(mockAuthService.logout).toHaveBeenCalledWith(5);
+    });
+
+    it('me returns the current user profile', async () => {
+      mockAuthService.getProfile.mockResolvedValue({ id: '5', roles: [] });
+      await expect(controller.me(current)).resolves.toEqual({
+        id: '5',
+        roles: [],
+      });
+      expect(mockAuthService.getProfile).toHaveBeenCalledWith(5);
+    });
+
+    it('changePassword passes the user id and body to the service', async () => {
+      const dto = { currentPassword: 'a', newPassword: 'B' };
+      mockAuthService.changePassword.mockResolvedValue({ access_token: 't' });
+      await controller.changePassword(current, dto);
+      expect(mockAuthService.changePassword).toHaveBeenCalledWith(5, dto);
     });
   });
 });
