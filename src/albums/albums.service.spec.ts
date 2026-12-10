@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
+import { Band } from '../bands/entities/band.entity';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AlbumsService } from './albums.service';
 import { Album } from './entities/album.entity';
@@ -12,6 +14,7 @@ const mockAlbumsRepository = {
   delete: jest.fn(),
   softDelete: jest.fn(),
   findOneWithRelations: jest.fn(),
+  manager: { findOne: jest.fn(), find: jest.fn() },
 };
 
 describe('AlbumsService', () => {
@@ -35,16 +38,36 @@ describe('AlbumsService', () => {
     expect(service).toBeDefined();
   });
 
-  it('create() should call repository create and save', async () => {
+  afterEach(() => jest.clearAllMocks());
+
+  it('create() should resolve bandId to a band and save', async () => {
+    const band = { id: 7 };
+    mockAlbumsRepository.manager.findOne.mockResolvedValue(band);
     mockAlbumsRepository.create.mockReturnValue({ id: 1 });
     mockAlbumsRepository.save.mockResolvedValue({ id: 1 });
 
-    const result = await service.create({ title: 'Test Album' } as any);
+    const result = await service.create({
+      name: 'Test Album',
+      bandId: 7,
+    } as any);
+    expect(mockAlbumsRepository.manager.findOne).toHaveBeenCalledWith(Band, {
+      where: { id: 7 },
+    });
     expect(mockAlbumsRepository.create).toHaveBeenCalledWith({
-      title: 'Test Album',
+      name: 'Test Album',
+      band,
     });
     expect(mockAlbumsRepository.save).toHaveBeenCalledWith({ id: 1 });
     expect(result.id).toBe(1);
+  });
+
+  it('create() should throw NotFoundException for unknown band', async () => {
+    mockAlbumsRepository.manager.findOne.mockResolvedValue(null);
+
+    await expect(
+      service.create({ name: 'X', bandId: 999 } as any),
+    ).rejects.toThrow(NotFoundException);
+    expect(mockAlbumsRepository.save).not.toHaveBeenCalled();
   });
 
   it('findAll() should call repository find with stable ordering', async () => {
@@ -54,10 +77,7 @@ describe('AlbumsService', () => {
       skip: 0,
       take: 10,
       order: { createdAt: 'ASC', id: 'ASC' },
-      relations: {
-        band: true,
-        songs: true,
-      },
+      relations: { band: true },
     });
     expect(result).toEqual([]);
   });
@@ -68,15 +88,25 @@ describe('AlbumsService', () => {
     expect(mockAlbumsRepository.findOne).toHaveBeenCalledWith({
       where: { id: 1 },
       relations: {
-        band: {
-          country: true,
-        },
-        songs: {
-          band: true,
-        },
+        band: { country: true },
+        songs: true,
       },
+      relationLoadStrategy: 'query',
     });
     expect(result.id).toBe(1);
+  });
+
+  it('findOne() should throw NotFoundException when missing', async () => {
+    mockAlbumsRepository.findOne.mockResolvedValue(null);
+    await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
+  });
+
+  it('update() should throw NotFoundException when missing', async () => {
+    mockAlbumsRepository.findOne.mockResolvedValueOnce(null);
+    await expect(service.update(1, { name: 'x' } as any)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(mockAlbumsRepository.update).not.toHaveBeenCalled();
   });
 
   it('update() should call repository update', async () => {

@@ -1,6 +1,7 @@
 import { Repository, DataSource } from 'typeorm';
 import { Injectable } from '@nestjs/common';
 import { Country } from './entities/country.entity';
+import { escapeLike } from '../common/relations';
 
 @Injectable()
 export class CountriesRepository extends Repository<Country> {
@@ -16,15 +17,7 @@ export class CountriesRepository extends Repository<Country> {
       skip,
       take,
       order: { createdAt: 'ASC', id: 'ASC' },
-      relations: {
-        bands: {
-          albums: true,
-          members: true,
-        },
-        events: {
-          band: true,
-        },
-      },
+      // Lists return countries only; bands/events are on the detail endpoint
       where: { isActive: true },
     });
   }
@@ -36,14 +29,10 @@ export class CountriesRepository extends Repository<Country> {
     return this.findOne({
       where: { id, isActive: true },
       relations: {
-        bands: {
-          albums: true,
-          members: true,
-        },
-        events: {
-          band: true,
-        },
+        bands: true,
+        events: { band: true },
       },
+      relationLoadStrategy: 'query',
     });
   }
 
@@ -70,8 +59,8 @@ export class CountriesRepository extends Repository<Country> {
    */
   async searchByName(pattern: string): Promise<Country[]> {
     return this.createQueryBuilder('country')
-      .where('LOWER(country.name) LIKE LOWER(:pattern)', {
-        pattern: `%${pattern}%`,
+      .where('country.name ILIKE :pattern', {
+        pattern: `%${escapeLike(pattern)}%`,
       })
       .andWhere('country.isActive = :isActive', { isActive: true })
       .orderBy('country.name', 'ASC')

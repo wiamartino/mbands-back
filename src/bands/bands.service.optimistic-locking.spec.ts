@@ -172,6 +172,10 @@ describe('BandsService - Optimistic Locking', () => {
         affected: 0,
       });
 
+      (bandsRepository.findOneWithRelations as jest.Mock).mockResolvedValueOnce(
+        { ...mockBand, ...updateDto1, version: 2 },
+      );
+
       await bandsService.update(bandId, updateDto1);
 
       await expect(bandsService.update(bandId, updateDto2)).rejects.toThrow(

@@ -6,9 +6,9 @@ import {
   Patch,
   Param,
   Delete,
-  NotFoundException,
   UseGuards,
   Query,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { BandsService } from './bands.service';
 import { CreateBandDto } from './dto/create-band.dto';
@@ -33,50 +33,61 @@ export class BandsController {
     return this.bandsService.findAll(pagination);
   }
 
-  @Get(':id')
-  async findOne(@Param('id') id: string) {
-    const band = await this.bandsService.findOne(+id);
-    if (!band) {
-      throw new NotFoundException('Band not found');
-    }
-    return band;
-  }
-
-  @Patch(':id')
-  async update(@Param('id') id: string, @Body() updateBandDto: UpdateBandDto) {
-    return this.bandsService.update(+id, updateBandDto);
-  }
-
-  @Delete(':id')
-  async remove(@Param('id') id: string) {
-    return this.bandsService.remove(+id);
-  }
-
   @Get('search/:name')
-  async searchByName(@Param('name') name: string) {
-    return this.bandsService.searchByName(name);
+  async searchByName(
+    @Param('name') name: string,
+    @Query() pagination: PaginationQueryDto = new PaginationQueryDto(),
+  ) {
+    return this.bandsService.searchByName(name, pagination);
   }
 
   @Get('lists/:firstLetter')
-  async searchByFirstLetter(@Param('firstLetter') firstLetter: string) {
-    return this.bandsService.searchByFirstLetter(firstLetter);
+  async searchByFirstLetter(
+    @Param('firstLetter') firstLetter: string,
+    @Query() pagination: PaginationQueryDto = new PaginationQueryDto(),
+  ) {
+    return this.bandsService.searchByFirstLetter(firstLetter, pagination);
   }
 
   @Get('genre/:genre')
-  async findByGenre(@Param('genre') genre: string) {
-    return this.bandsService.findByGenre(genre);
+  async findByGenre(
+    @Param('genre') genre: string,
+    @Query() pagination: PaginationQueryDto = new PaginationQueryDto(),
+  ) {
+    return this.bandsService.findByGenre(genre, pagination);
   }
 
   @Get('year/:year')
-  async findByYear(@Param('year') year: number) {
-    if (!year || isNaN(year)) {
-      throw new NotFoundException('Year parameter is missing or invalid');
-    }
-    return this.bandsService.findByYear(+year);
+  async findByYear(
+    @Param('year', ParseIntPipe) year: number,
+    @Query() pagination: PaginationQueryDto = new PaginationQueryDto(),
+  ) {
+    return this.bandsService.findByYear(year, pagination);
   }
 
   @Get('country/:country')
-  async findByCountry(@Param('country') country: string) {
-    return this.bandsService.findByCountry(country);
+  async findByCountry(
+    @Param('country') country: string,
+    @Query() pagination: PaginationQueryDto = new PaginationQueryDto(),
+  ) {
+    return this.bandsService.findByCountry(country, pagination);
+  }
+
+  @Get(':id')
+  async findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.bandsService.findOne(id);
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateBandDto: UpdateBandDto,
+  ) {
+    return this.bandsService.update(id, updateBandDto);
+  }
+
+  @Delete(':id')
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    return this.bandsService.remove(id);
   }
 }

@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository, DeleteResult, DataSource } from 'typeorm';
 import { BandsService } from './bands.service';
@@ -91,14 +92,17 @@ describe('BandsService', () => {
       expect(mockCountriesRepository.findOne).toHaveBeenCalledWith({
         where: { id: createBandDto.countryId },
       });
+      // countryId is turned into the country relation, not stored as-is
       expect(mockBandsRepository.create).toHaveBeenCalledWith({
-        ...createBandDto,
+        name: 'Test Band',
+        genre: 'Rock',
+        yearFormed: 2020,
         country: mockCountry,
       });
       expect(result).toEqual(mockBand);
     });
 
-    it('should throw error when country not found', async () => {
+    it('should throw NotFoundException when country not found', async () => {
       const createBandDto: CreateBandDto = {
         name: 'Test Band',
         countryId: 999,
@@ -109,7 +113,7 @@ describe('BandsService', () => {
       mockCountriesRepository.findOne.mockResolvedValue(null);
 
       await expect(service.create(createBandDto)).rejects.toThrow(
-        'Country with ID 999 not found',
+        NotFoundException,
       );
     });
   });
@@ -142,9 +146,52 @@ describe('BandsService', () => {
       expect(mockBandsRepository.findOneWithRelations).toHaveBeenCalledWith(1);
       expect(result).toEqual(mockBand);
     });
+
+    it('should throw NotFoundException when missing', async () => {
+      mockBandsRepository.findOneWithRelations.mockResolvedValue(null);
+      await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
+    });
   });
 
   describe('update', () => {
+    it('should resolve countryId into the country relation', async () => {
+      const mockCountry = { id: 2, name: 'UK' };
+      mockCountriesRepository.findOne.mockResolvedValue(mockCountry);
+      mockBandsRepository.findOne.mockResolvedValueOnce({ id: 1, version: 3 });
+      mockBandsRepository.update.mockResolvedValue({ affected: 1 });
+      mockBandsRepository.findOneWithRelations.mockResolvedValue({ id: 1 });
+
+      await service.update(1, { countryId: 2 });
+
+      expect(mockBandsRepository.update).toHaveBeenCalledWith(
+        { id: 1, version: 3 },
+        { country: mockCountry },
+      );
+    });
+
+    it('should throw NotFoundException for unknown countryId', async () => {
+      mockCountriesRepository.findOne.mockResolvedValue(null);
+      await expect(service.update(1, { countryId: 999 })).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockBandsRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException when band is missing', async () => {
+      mockBandsRepository.findOne.mockResolvedValueOnce(null);
+      await expect(service.update(1, { name: 'x' })).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('should throw ConflictException on stale version', async () => {
+      mockBandsRepository.findOne.mockResolvedValueOnce({ id: 1, version: 1 });
+      mockBandsRepository.update.mockResolvedValue({ affected: 0 });
+      await expect(service.update(1, { name: 'x' })).rejects.toThrow(
+        ConflictException,
+      );
+    });
+
     it('should update a band', async () => {
       const updateBandDto: UpdateBandDto = { name: 'Updated Band' };
       const updatedBand = { id: 1, name: 'Updated Band', version: 1 };
@@ -202,6 +249,8 @@ describe('BandsService', () => {
 
       expect(mockBandsRepository.findByNamePattern).toHaveBeenCalledWith(
         'Test Band',
+        0,
+        10,
       );
       expect(result).toEqual(mockBands);
     });
@@ -214,7 +263,11 @@ describe('BandsService', () => {
 
       const result = await service.searchByFirstLetter('T');
 
-      expect(mockBandsRepository.findByFirstLetter).toHaveBeenCalledWith('T');
+      expect(mockBandsRepository.findByFirstLetter).toHaveBeenCalledWith(
+        'T',
+        0,
+        10,
+      );
       expect(result).toEqual(mockBands);
     });
   });
@@ -226,7 +279,11 @@ describe('BandsService', () => {
 
       const result = await service.findByGenre('Rock');
 
-      expect(mockBandsRepository.findByGenre).toHaveBeenCalledWith('Rock');
+      expect(mockBandsRepository.findByGenre).toHaveBeenCalledWith(
+        'Rock',
+        0,
+        10,
+      );
       expect(result).toEqual(mockBands);
     });
   });
@@ -238,7 +295,7 @@ describe('BandsService', () => {
 
       const result = await service.findByYear(2020);
 
-      expect(mockBandsRepository.findByYear).toHaveBeenCalledWith(2020);
+      expect(mockBandsRepository.findByYear).toHaveBeenCalledWith(2020, 0, 10);
       expect(result).toEqual(mockBands);
     });
   });
@@ -250,7 +307,11 @@ describe('BandsService', () => {
 
       const result = await service.findByCountry('USA');
 
-      expect(mockBandsRepository.findByCountry).toHaveBeenCalledWith('USA');
+      expect(mockBandsRepository.findByCountry).toHaveBeenCalledWith(
+        'USA',
+        0,
+        10,
+      );
       expect(result).toEqual(mockBands);
     });
   });

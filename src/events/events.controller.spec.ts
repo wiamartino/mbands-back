@@ -93,7 +93,7 @@ describe('EventsController', () => {
 
       mockEventsService.findOne.mockResolvedValue(result);
 
-      expect(await controller.findOne('1')).toBe(result);
+      expect(await controller.findOne(1)).toBe(result);
       expect(service.findOne).toHaveBeenCalledWith(1);
     });
   });
@@ -105,7 +105,7 @@ describe('EventsController', () => {
 
       mockEventsService.update.mockResolvedValue(result);
 
-      expect(await controller.update('1', updateEventDto)).toBe(result);
+      expect(await controller.update(1, updateEventDto)).toBe(result);
       expect(service.update).toHaveBeenCalledWith(1, updateEventDto);
     });
   });
@@ -114,7 +114,7 @@ describe('EventsController', () => {
     it('should remove an event', async () => {
       mockEventsService.remove.mockResolvedValue(undefined);
 
-      expect(await controller.remove('1')).toBeUndefined();
+      expect(await controller.remove(1)).toBeUndefined();
       expect(service.remove).toHaveBeenCalledWith(1);
     });
   });
