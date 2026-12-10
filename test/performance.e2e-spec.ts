@@ -192,7 +192,7 @@ describe('Performance Tests', () => {
           },
           response: { statusCode: 200, data: {} },
         };
-        tempObject; // Use the variable
+        void tempObject; // keep the allocation alive for the memory test
       }
 
       if (global.gc) {
