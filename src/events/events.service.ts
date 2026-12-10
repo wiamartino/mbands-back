@@ -1,16 +1,16 @@
-import {
-  Injectable,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { Event } from './entities/event.entity';
+import { Band } from '../bands/entities/band.entity';
+import { Country } from '../countries/entities/country.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, UpdateResult } from 'typeorm';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { buildPaginationParams } from '../common/pagination';
 import { idempotentSoftDelete } from '../common/soft-delete';
+import { findRelatedOrFail } from '../common/relations';
+import { optimisticUpdate, definedOnly } from '../common/optimistic-update';
 
 @Injectable()
 export class EventsService {
@@ -19,57 +19,73 @@ export class EventsService {
     private readonly eventsRepository: Repository<Event>,
   ) {}
 
-  create(createEventDto: CreateEventDto) {
-    const event = this.eventsRepository.create(createEventDto);
-    return this.eventsRepository.save(event);
+  /** Turns bandId/countryId from the DTO into relation objects. */
+  private async resolveRelations(dto: {
+    bandId?: number;
+    countryId?: number;
+  }): Promise<{ band?: Band; country?: Country }> {
+    const manager = this.eventsRepository.manager;
+    const relations: { band?: Band; country?: Country } = {};
+    if (dto.bandId !== undefined) {
+      relations.band = await findRelatedOrFail(
+        manager,
+        Band,
+        dto.bandId,
+        'Band',
+      );
+    }
+    if (dto.countryId !== undefined) {
+      relations.country = await findRelatedOrFail(
+        manager,
+        Country,
+        dto.countryId,
+        'Country',
+      );
+    }
+    return relations;
   }
 
-  async findAll(pagination?: PaginationQueryDto) {
+  async create(createEventDto: CreateEventDto): Promise<Event> {
+    const { bandId, countryId, ...fields } = createEventDto;
+    const relations = await this.resolveRelations({ bandId, countryId });
+    const event = this.eventsRepository.create({
+      ...fields,
+      ...relations,
+    } as any);
+    return this.eventsRepository.save(event as unknown as Event);
+  }
+
+  async findAll(pagination?: PaginationQueryDto): Promise<Event[]> {
     const { skip, take } = buildPaginationParams(pagination);
 
     return this.eventsRepository.find({
       skip,
       take,
       order: { createdAt: 'ASC', id: 'ASC' },
-      relations: ['band'],
+      relations: { band: true, country: true },
     });
   }
 
-  findOne(id: number) {
-    return this.eventsRepository.findOne({
+  async findOne(id: number): Promise<Event> {
+    const event = await this.eventsRepository.findOne({
       where: { id },
-      relations: ['band'],
+      relations: { band: true, country: true },
     });
-  }
-
-  async update(id: number, updateEventDto: UpdateEventDto): Promise<Event> {
-    const event = await this.eventsRepository.findOne({ where: { id } });
     if (!event) {
       throw new NotFoundException('Event not found');
     }
+    return event;
+  }
 
-    try {
-      // Optimistic locking: TypeORM will check version automatically
-      const result = await this.eventsRepository.update(
-        { id, version: event.version },
-        updateEventDto,
-      );
+  async update(id: number, updateEventDto: UpdateEventDto): Promise<Event> {
+    const { bandId, countryId, ...fields } = updateEventDto;
+    const changes: Record<string, unknown> = {
+      ...definedOnly(fields),
+      ...(await this.resolveRelations({ bandId, countryId })),
+    };
 
-      if (result.affected === 0) {
-        throw new ConflictException(
-          'Event was modified by another user. Please refresh and try again.',
-        );
-      }
-
-      return this.findOne(id);
-    } catch (error: any) {
-      if (error.message?.includes('version') || error.code === '23505') {
-        throw new ConflictException(
-          'Event was modified by another user. Please refresh and try again.',
-        );
-      }
-      throw error;
-    }
+    await optimisticUpdate(this.eventsRepository, id, changes, 'Event');
+    return this.findOne(id);
   }
 
   async remove(id: number): Promise<UpdateResult> {

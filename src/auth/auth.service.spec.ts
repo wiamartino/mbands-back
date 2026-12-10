@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
-import { ConflictException, BadRequestException } from '@nestjs/common';
+import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
@@ -11,11 +12,13 @@ import { RegisterDto } from './dto';
 jest.mock('bcrypt');
 const mockedBcrypt = bcrypt as jest.Mocked<typeof bcrypt>;
 
+const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+const refreshHash = sha256('refresh-token');
+
 describe('AuthService', () => {
   let service: AuthService;
   let usersService: UsersService;
   let jwtService: JwtService;
-  let configService: ConfigService;
 
   const mockUser = {
     userId: 1,
@@ -80,7 +83,6 @@ describe('AuthService', () => {
     service = module.get<AuthService>(AuthService);
     usersService = module.get<UsersService>(UsersService);
     jwtService = module.get<JwtService>(JwtService);
-    configService = module.get<ConfigService>(ConfigService);
   });
 
   afterEach(() => {
@@ -114,13 +116,34 @@ describe('AuthService', () => {
       expect(result).toBeNull();
     });
 
-    it('should throw BadRequestException for invalid password', async () => {
+    it('should still run bcrypt for non-existent user (timing-safe)', async () => {
+      mockUsersService.findOne.mockResolvedValue(null);
+      mockedBcrypt.compare.mockResolvedValue(false as never);
+
+      await service.validateUser('nonexistent', 'password123');
+
+      expect(bcrypt.compare).toHaveBeenCalledTimes(1);
+    });
+
+    it('should return null for invalid password', async () => {
       mockUsersService.findOne.mockResolvedValue(mockUser);
       mockedBcrypt.compare.mockResolvedValue(false as never);
 
-      await expect(
-        service.validateUser('testuser', 'wrongpassword'),
-      ).rejects.toThrow(BadRequestException);
+      const result = await service.validateUser('testuser', 'wrongpassword');
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null for inactive user', async () => {
+      mockUsersService.findOne.mockResolvedValue({
+        ...mockUser,
+        isActive: false,
+      });
+      mockedBcrypt.compare.mockResolvedValue(true as never);
+
+      const result = await service.validateUser('testuser', 'password123');
+
+      expect(result).toBeNull();
     });
   });
 
@@ -132,7 +155,6 @@ describe('AuthService', () => {
       mockJwtService.decode.mockReturnValue({
         exp: Math.floor(Date.now() / 1000) + 3600,
       });
-      mockedBcrypt.hash.mockResolvedValue('hashed-refresh' as never);
       mockUsersService.updateRefreshTokenAndLastLogin.mockResolvedValue(
         undefined,
       );
@@ -152,7 +174,7 @@ describe('AuthService', () => {
       expect(jwtService.decode).toHaveBeenCalledWith('refresh-token');
       expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalledWith(
         mockUser.userId,
-        'hashed-refresh',
+        refreshHash,
         expect.any(Date),
       );
       expect(result).toEqual({
@@ -185,9 +207,7 @@ describe('AuthService', () => {
       mockUsersService.updateRefreshTokenAndLastLogin.mockResolvedValue(
         undefined,
       );
-      mockedBcrypt.hash
-        .mockResolvedValueOnce('hashedPassword' as never)
-        .mockResolvedValueOnce('hashed-refresh' as never);
+      mockedBcrypt.hash.mockResolvedValueOnce('hashedPassword' as never);
       mockJwtService.sign
         .mockReturnValueOnce('access-token')
         .mockReturnValueOnce('refresh-token');
@@ -208,7 +228,7 @@ describe('AuthService', () => {
       });
       expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalledWith(
         mockUser.userId,
-        'hashed-refresh',
+        refreshHash,
         expect.any(Date),
       );
       expect(result).toHaveProperty('access_token', 'access-token');
@@ -236,6 +256,48 @@ describe('AuthService', () => {
 
       await expect(service.register(registerDto)).rejects.toThrow(
         ConflictException,
+      );
+    });
+  });
+
+  describe('refreshTokens', () => {
+    const storedUser = {
+      ...mockUser,
+      refreshTokenHash: refreshHash,
+      refreshTokenExpiresAt: new Date(Date.now() + 60_000),
+    };
+
+    it('should accept the exact stored refresh token', async () => {
+      mockJwtService.verify.mockReturnValue({ sub: 1 });
+      mockUsersService.findById.mockResolvedValue(storedUser);
+      mockJwtService.sign
+        .mockReturnValueOnce('new-access')
+        .mockReturnValueOnce('new-refresh');
+      mockJwtService.decode.mockReturnValue({
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      });
+
+      const result = await service.refreshTokens('refresh-token');
+
+      expect(result.access_token).toBe('new-access');
+      expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalledWith(
+        1,
+        sha256('new-refresh'),
+        expect.any(Date),
+      );
+    });
+
+    it('should reject a different token sharing a long common prefix', async () => {
+      // bcrypt would accept this (72-byte truncation); SHA-256 must not
+      const prefix = 'x'.repeat(100);
+      mockJwtService.verify.mockReturnValue({ sub: 1 });
+      mockUsersService.findById.mockResolvedValue({
+        ...storedUser,
+        refreshTokenHash: sha256(prefix + 'old'),
+      });
+
+      await expect(service.refreshTokens(prefix + 'new')).rejects.toThrow(
+        UnauthorizedException,
       );
     });
   });

@@ -2,13 +2,17 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { SongsService } from './songs.service';
 import { Song } from './entities/song.entity';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { NotFoundException } from '@nestjs/common';
+import { Band } from '../bands/entities/band.entity';
+import { Album } from '../albums/entities/album.entity';
 import { CreateSongDto } from './dto/create-song.dto';
 import { UpdateSongDto } from './dto/update-song.dto';
 
 describe('SongsService', () => {
   let service: SongsService;
   let repository: jest.Mocked<Repository<Song>>;
+  let manager: { findOne: jest.Mock; find: jest.Mock };
 
   beforeEach(async () => {
     const mockRepository = {
@@ -19,6 +23,7 @@ describe('SongsService', () => {
       update: jest.fn(),
       delete: jest.fn(),
       softDelete: jest.fn(),
+      manager: { findOne: jest.fn(), find: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -35,7 +40,10 @@ describe('SongsService', () => {
     repository = module.get<Repository<Song>>(
       getRepositoryToken(Song),
     ) as jest.Mocked<Repository<Song>>;
+    manager = repository.manager as any;
   });
+
+  afterEach(() => jest.clearAllMocks());
 
   it('should be defined', () => {
     expect(service).toBeDefined();
@@ -55,13 +63,54 @@ describe('SongsService', () => {
       band: null,
       albums: [],
     } as Song;
+    const band = { id: 1 };
+    manager.findOne.mockResolvedValue(band);
     repository.create.mockReturnValue(songEntity);
     repository.save.mockResolvedValue(songEntity);
 
     const result = await service.create(dto);
-    expect(repository.create).toHaveBeenCalledWith(dto);
+    expect(manager.findOne).toHaveBeenCalledWith(Band, { where: { id: 1 } });
+    expect(repository.create).toHaveBeenCalledWith({
+      title: 'Test Title',
+      band,
+      albums: [],
+    });
     expect(repository.save).toHaveBeenCalledWith(songEntity);
     expect(result).toEqual(songEntity);
+  });
+
+  it('should resolve albumIds into albums on create', async () => {
+    const albums = [{ id: 3 }, { id: 4 }];
+    manager.findOne.mockResolvedValue({ id: 1 });
+    manager.find.mockResolvedValue(albums);
+    repository.create.mockReturnValue({} as Song);
+    repository.save.mockResolvedValue({} as Song);
+
+    await service.create({ title: 'T', bandId: 1, albumIds: [3, 4, 4] });
+
+    expect(manager.find).toHaveBeenCalledWith(Album, {
+      where: { id: In([3, 4]) },
+    });
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ albums }),
+    );
+  });
+
+  it('should throw NotFoundException naming missing albums', async () => {
+    manager.findOne.mockResolvedValue({ id: 1 });
+    manager.find.mockResolvedValue([{ id: 3 }]);
+
+    await expect(
+      service.create({ title: 'T', bandId: 1, albumIds: [3, 9] }),
+    ).rejects.toThrow('Albums not found: 9');
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('should throw NotFoundException for unknown band', async () => {
+    manager.findOne.mockResolvedValue(null);
+    await expect(service.create({ title: 'T', bandId: 9 })).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('should find all songs', async () => {
@@ -90,14 +139,7 @@ describe('SongsService', () => {
       skip: 0,
       take: 10,
       order: { createdAt: 'ASC', id: 'ASC' },
-      relations: {
-        band: {
-          country: true,
-        },
-        albums: {
-          band: true,
-        },
-      },
+      relations: { band: true },
     });
     expect(result).toEqual(songs);
   });
@@ -117,28 +159,55 @@ describe('SongsService', () => {
     expect(repository.findOne).toHaveBeenCalledWith({
       where: { id: 1 },
       relations: {
-        albums: {
-          band: true,
-        },
-        band: {
-          country: true,
-        },
+        band: { country: true },
+        albums: true,
       },
+      relationLoadStrategy: 'query',
     });
     expect(result).toEqual(song);
   });
 
-  it('should update a song', async () => {
+  it('should throw NotFoundException when song is missing', async () => {
+    repository.findOne.mockResolvedValue(null);
+    await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
+  });
+
+  it('should update a song and return it', async () => {
     const dto: UpdateSongDto = { title: 'Updated Title' };
-    repository.update.mockResolvedValue({
-      affected: 1,
-      generatedMaps: [],
-      raw: [],
-    });
+    const existing = { id: 1, title: 'Old' } as Song;
+    const updated = { id: 1, title: 'Updated Title' } as Song;
+    repository.findOne
+      .mockResolvedValueOnce(existing)
+      .mockResolvedValueOnce(updated);
+    repository.save.mockResolvedValue(updated);
 
     const result = await service.update(1, dto);
-    expect(repository.update).toHaveBeenCalledWith(1, dto);
-    expect(result.affected).toBe(1);
+    expect(repository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1, title: 'Updated Title' }),
+    );
+    expect(result).toEqual(updated);
+  });
+
+  it('should replace albums when albumIds is given on update', async () => {
+    const albums = [{ id: 5 }];
+    repository.findOne
+      .mockResolvedValueOnce({ id: 1, albums: [{ id: 2 }] } as any)
+      .mockResolvedValueOnce({ id: 1 } as Song);
+    manager.find.mockResolvedValue(albums);
+
+    await service.update(1, { albumIds: [5] });
+
+    expect(repository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ albums }),
+    );
+  });
+
+  it('should throw NotFoundException when updating a missing song', async () => {
+    repository.findOne.mockResolvedValue(null);
+    await expect(service.update(1, { title: 'x' })).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(repository.save).not.toHaveBeenCalled();
   });
 
   it('should soft delete a song idempotently with version check', async () => {

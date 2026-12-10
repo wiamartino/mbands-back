@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
+import { Band } from '../bands/entities/band.entity';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { MembersService } from './members.service';
@@ -17,6 +19,7 @@ describe('MembersService', () => {
     update: jest.fn(),
     delete: jest.fn(),
     softDelete: jest.fn(),
+    manager: { findOne: jest.fn(), find: jest.fn() },
   };
 
   beforeEach(async () => {
@@ -48,16 +51,30 @@ describe('MembersService', () => {
         instrument: 'Guitar',
         bandId: 1,
       };
-      const savedMember = { id: 1, ...createMemberDto };
+      const band = { id: 1 };
+      const built = { name: 'John Doe', instrument: 'Guitar', band };
+      const savedMember = { id: 1, ...built };
 
-      mockRepository.create.mockReturnValue(createMemberDto);
+      mockRepository.manager.findOne.mockResolvedValue(band);
+      mockRepository.create.mockReturnValue(built);
       mockRepository.save.mockResolvedValue(savedMember);
 
       const result = await service.create(createMemberDto);
 
-      expect(mockRepository.create).toHaveBeenCalledWith(createMemberDto);
-      expect(mockRepository.save).toHaveBeenCalledWith(createMemberDto);
+      expect(mockRepository.manager.findOne).toHaveBeenCalledWith(Band, {
+        where: { id: 1 },
+      });
+      expect(mockRepository.create).toHaveBeenCalledWith(built);
+      expect(mockRepository.save).toHaveBeenCalledWith(built);
       expect(result).toEqual(savedMember);
+    });
+
+    it('should throw NotFoundException for unknown band', async () => {
+      mockRepository.manager.findOne.mockResolvedValue(null);
+      await expect(
+        service.create({ name: 'X', instrument: 'Bass', bandId: 999 }),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockRepository.save).not.toHaveBeenCalled();
     });
   });
 
@@ -75,12 +92,7 @@ describe('MembersService', () => {
         skip: 0,
         take: 10,
         order: { createdAt: 'ASC', id: 'ASC' },
-        relations: {
-          band: {
-            country: true,
-            albums: true,
-          },
-        },
+        relations: { band: true },
       });
       expect(result).toEqual(members);
     });
@@ -95,14 +107,14 @@ describe('MembersService', () => {
 
       expect(mockRepository.findOne).toHaveBeenCalledWith({
         where: { id: 1 },
-        relations: {
-          band: {
-            country: true,
-            albums: true,
-          },
-        },
+        relations: { band: { country: true } },
       });
       expect(result).toEqual(member);
+    });
+
+    it('should throw NotFoundException when missing', async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+      await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -119,14 +131,27 @@ describe('MembersService', () => {
       expect(mockRepository.update).toHaveBeenCalledWith(1, updateMemberDto);
       expect(mockRepository.findOne).toHaveBeenCalledWith({
         where: { id: 1 },
-        relations: {
-          band: {
-            country: true,
-            albums: true,
-          },
-        },
+        relations: { band: { country: true } },
       });
       expect(result).toEqual(updatedMember);
+    });
+
+    it('should throw NotFoundException and not write when missing', async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+      await expect(service.update(1, { name: 'x' })).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('should resolve bandId into the band relation', async () => {
+      const band = { id: 2 };
+      mockRepository.findOne.mockResolvedValue({ id: 1 });
+      mockRepository.manager.findOne.mockResolvedValue(band);
+
+      await service.update(1, { bandId: 2 });
+
+      expect(mockRepository.update).toHaveBeenCalledWith(1, { band });
     });
   });
 

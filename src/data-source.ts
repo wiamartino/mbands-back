@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { config } from 'dotenv';
+import { join } from 'path';
 
 import { Band } from './bands/entities/band.entity';
 import { Member } from './members/entities/member.entity';
@@ -30,7 +31,9 @@ export default new DataSource({
     : configService.get('DB_PASSWORD') || 'password',
   database: databaseUrl ? undefined : configService.get('DB_NAME') || 'mbands',
   entities: [Band, Member, Album, Song, User, Role, Event, Country],
-  migrations: ['src/migrations/**/*{.ts,.js}'],
+  // Resolved next to this file: src/migrations/*.ts under ts-node,
+  // dist/migrations/*.js in the compiled production image
+  migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
   synchronize: false,
   logging: process.env.NODE_ENV !== 'production',
 });

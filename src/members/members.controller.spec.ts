@@ -68,7 +68,7 @@ describe('MembersController', () => {
       const result = { id: 1, name: 'John Doe', instrument: 'Guitar' };
       mockMembersService.findOne.mockResolvedValue(result);
 
-      expect(await controller.findOne('1')).toEqual(result);
+      expect(await controller.findOne(1)).toEqual(result);
       expect(service.findOne).toHaveBeenCalledWith(1);
     });
   });
@@ -79,7 +79,7 @@ describe('MembersController', () => {
       const result = { id: 1, name: 'Jane Doe', instrument: 'Guitar' };
       mockMembersService.update.mockResolvedValue(result);
 
-      expect(await controller.update('1', updateMemberDto)).toEqual(result);
+      expect(await controller.update(1, updateMemberDto)).toEqual(result);
       expect(service.update).toHaveBeenCalledWith(1, updateMemberDto);
     });
   });
@@ -89,7 +89,7 @@ describe('MembersController', () => {
       const result = { raw: [], affected: 1, generatedMaps: [] };
       mockMembersService.remove.mockResolvedValue(result);
 
-      expect(await controller.remove('1')).toEqual(result);
+      expect(await controller.remove(1)).toEqual(result);
       expect(service.remove).toHaveBeenCalledWith(1);
     });
   });

@@ -1,4 +1,3 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { ExecutionContext, CallHandler, Logger } from '@nestjs/common';
 import { LoggingInterceptor } from './logging.interceptor';
 import { of, throwError } from 'rxjs';
@@ -6,11 +5,10 @@ import { BadRequestException } from '@nestjs/common';
 
 describe('LoggingInterceptor', () => {
   let interceptor: LoggingInterceptor;
-  let loggerSpy: jest.SpyInstance;
 
   beforeEach(() => {
     interceptor = new LoggingInterceptor();
-    loggerSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    jest.spyOn(Logger.prototype, 'log').mockImplementation();
     jest.spyOn(Logger.prototype, 'debug').mockImplementation();
     jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     jest.spyOn(Logger.prototype, 'error').mockImplementation();

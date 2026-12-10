@@ -51,7 +51,7 @@ export class CountriesService {
   async findByRegion(region: string): Promise<Country[]> {
     return this.countriesRepository.find({
       where: { region, isActive: true },
-      relations: ['bands', 'events'],
+      order: { name: 'ASC' },
     });
   }
 

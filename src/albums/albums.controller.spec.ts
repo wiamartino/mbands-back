@@ -72,7 +72,7 @@ describe('AlbumsController', () => {
       const mockAlbum = { id: 1, title: 'Test Album' };
       jest.spyOn(service, 'findOne').mockResolvedValue(mockAlbum as any);
 
-      const result = await controller.findOne('1');
+      const result = await controller.findOne(1);
 
       expect(service.findOne).toHaveBeenCalledWith(1);
       expect(result).toEqual(mockAlbum);
@@ -84,7 +84,7 @@ describe('AlbumsController', () => {
       const mockAlbums = [{ id: 1, title: 'Album 1', bandId: 5 }];
       jest.spyOn(service, 'findByBandId').mockResolvedValue(mockAlbums as any);
 
-      const result = await controller.findB('5');
+      const result = await controller.findB(5);
 
       expect(service.findByBandId).toHaveBeenCalledWith(5);
       expect(result).toEqual(mockAlbums);
@@ -97,7 +97,7 @@ describe('AlbumsController', () => {
       const mockAlbum = { id: 1, title: 'Updated Album' };
       jest.spyOn(service, 'update').mockResolvedValue(mockAlbum as any);
 
-      const result = await controller.update('1', updateAlbumDto as any);
+      const result = await controller.update(1, updateAlbumDto as any);
 
       expect(service.update).toHaveBeenCalledWith(1, updateAlbumDto);
       expect(result).toEqual(mockAlbum);
@@ -108,7 +108,7 @@ describe('AlbumsController', () => {
     it('should delete an album', async () => {
       jest.spyOn(service, 'remove').mockResolvedValue(undefined);
 
-      await controller.remove('1');
+      await controller.remove(1);
 
       expect(service.remove).toHaveBeenCalledWith(1);
     });

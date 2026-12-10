@@ -3,14 +3,12 @@ import { BandsService } from './bands.service';
 import { BandsRepository } from './bands.repository';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Band } from './entities/band.entity';
 import { Country } from '../countries/entities/country.entity';
 import { DataSource } from 'typeorm';
 
 describe('BandsService - Optimistic Locking', () => {
   let bandsService: BandsService;
   let bandsRepository: BandsRepository;
-  let dataSource: DataSource;
 
   const mockBand = {
     id: 1,
@@ -70,7 +68,6 @@ describe('BandsService - Optimistic Locking', () => {
 
     bandsService = module.get<BandsService>(BandsService);
     bandsRepository = module.get<BandsRepository>(BandsRepository);
-    dataSource = module.get<DataSource>(DataSource);
   });
 
   describe('update with optimistic locking', () => {
@@ -171,6 +168,10 @@ describe('BandsService - Optimistic Locking', () => {
       (bandsRepository.update as jest.Mock).mockResolvedValueOnce({
         affected: 0,
       });
+
+      (bandsRepository.findOneWithRelations as jest.Mock).mockResolvedValueOnce(
+        { ...mockBand, ...updateDto1, version: 2 },
+      );
 
       await bandsService.update(bandId, updateDto1);
 

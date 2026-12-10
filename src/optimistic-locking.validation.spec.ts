@@ -5,7 +5,6 @@ import { EventsService } from './events/events.service';
 import { BandsRepository } from './bands/bands.repository';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Band } from './bands/entities/band.entity';
 import { Album } from './albums/entities/album.entity';
 import { Event } from './events/entities/event.entity';
 import { Country } from './countries/entities/country.entity';

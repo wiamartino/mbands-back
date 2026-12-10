@@ -2,6 +2,9 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { EventsService } from './events.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Event } from './entities/event.entity';
+import { Band } from '../bands/entities/band.entity';
+import { Country } from '../countries/entities/country.entity';
+import { NotFoundException } from '@nestjs/common';
 
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
@@ -18,7 +21,10 @@ describe('EventsService', () => {
     delete: jest.fn(),
     softDelete: jest.fn(),
     findOneWithRelations: jest.fn(),
+    manager: { findOne: jest.fn(), find: jest.fn() },
   };
+
+  afterEach(() => jest.clearAllMocks());
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -47,15 +53,62 @@ describe('EventsService', () => {
         bandId: 1,
       };
       const mockEvent = { id: 1, ...createEventDto };
+      const band = { id: 1 };
 
+      mockRepository.manager.findOne.mockResolvedValue(band);
       mockRepository.create.mockReturnValue(mockEvent);
       mockRepository.save.mockResolvedValue(mockEvent);
 
       const result = await service.create(createEventDto);
 
-      expect(mockRepository.create).toHaveBeenCalledWith(createEventDto);
+      expect(mockRepository.manager.findOne).toHaveBeenCalledWith(Band, {
+        where: { id: 1 },
+      });
+      expect(mockRepository.create).toHaveBeenCalledWith({
+        title: 'Test Event',
+        description: 'Test Description',
+        date: '2023-06-15T20:00:00.000Z',
+        band,
+      });
       expect(mockRepository.save).toHaveBeenCalledWith(mockEvent);
       expect(result).toEqual(mockEvent);
+    });
+
+    it('should resolve optional countryId', async () => {
+      const country = { id: 5 };
+      mockRepository.manager.findOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce(country);
+      mockRepository.create.mockReturnValue({});
+      mockRepository.save.mockResolvedValue({});
+
+      await service.create({
+        title: 'T',
+        description: 'D',
+        date: '2023-06-15',
+        bandId: 1,
+        countryId: 5,
+      });
+
+      expect(mockRepository.manager.findOne).toHaveBeenLastCalledWith(Country, {
+        where: { id: 5 },
+      });
+      expect(mockRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ country }),
+      );
+    });
+
+    it('should throw NotFoundException for unknown band', async () => {
+      mockRepository.manager.findOne.mockResolvedValue(null);
+      await expect(
+        service.create({
+          title: 'T',
+          description: 'D',
+          date: '2023-06-15',
+          bandId: 999,
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockRepository.save).not.toHaveBeenCalled();
     });
   });
 
@@ -73,7 +126,7 @@ describe('EventsService', () => {
         skip: 0,
         take: 10,
         order: { createdAt: 'ASC', id: 'ASC' },
-        relations: ['band'],
+        relations: { band: true, country: true },
       });
       expect(result).toEqual(mockEvents);
     });
@@ -88,9 +141,14 @@ describe('EventsService', () => {
 
       expect(mockRepository.findOne).toHaveBeenCalledWith({
         where: { id: 1 },
-        relations: ['band'],
+        relations: { band: true, country: true },
       });
       expect(result).toEqual(mockEvent);
+    });
+
+    it('should throw NotFoundException when missing', async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+      await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
     });
   });
 

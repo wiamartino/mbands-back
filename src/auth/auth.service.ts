@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Injectable,
   ConflictException,
   UnauthorizedException,
@@ -7,9 +6,29 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
+import { createHash, timingSafeEqual } from 'crypto';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import { RegisterDto, AuthResponseDto, UserResponseDto } from './dto';
+
+// Used to keep login timing similar whether or not the username exists
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$Oc1fCdd/GLsZXqd5H3OPeO6IrGZJP5MIPLfu80QUDpNXEQrb2BfUS';
+
+/**
+ * Refresh tokens are JWTs longer than bcrypt's 72-byte input limit, so bcrypt
+ * would only compare the (shared) header and payload prefix. A SHA-256 digest
+ * covers the whole token; tokens are high-entropy so no salt/stretching needed.
+ */
+function hashRefreshToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function refreshTokenMatches(token: string, storedHash: string): boolean {
+  const actual = Buffer.from(hashRefreshToken(token), 'hex');
+  const expected = Buffer.from(storedHash, 'hex');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
 
 @Injectable()
 export class AuthService {
@@ -21,15 +40,16 @@ export class AuthService {
 
   async validateUser(username: string, password: string) {
     const user = await this.userService.findOne(username);
-    if (!user) {
+
+    // Always run a bcrypt comparison so response time does not reveal
+    // whether the username exists. Never accept plaintext.
+    const isMatch: boolean = await bcrypt.compare(
+      password,
+      user?.password ?? DUMMY_PASSWORD_HASH,
+    );
+
+    if (!user || !isMatch || !user.isActive) {
       return null;
-    }
-
-    // Only use bcrypt to compare passwords - never accept plaintext
-    const isMatch: boolean = await bcrypt.compare(password, user.password);
-
-    if (!isMatch) {
-      throw new BadRequestException('Password does not match');
     }
     return user;
   }
@@ -42,7 +62,8 @@ export class AuthService {
     const { username, password, email, firstName, lastName } = registerDto;
 
     try {
-      const hashedPassword = await bcrypt.hash(password, 10);
+      const rounds = Number(this.configService.get('BCRYPT_ROUNDS')) || 10;
+      const hashedPassword = await bcrypt.hash(password, rounds);
       const newUser: Partial<User> = {
         username,
         password: hashedPassword,
@@ -72,8 +93,7 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token is not valid');
     }
 
-    const isMatch = await bcrypt.compare(refreshToken, user.refreshTokenHash);
-    if (!isMatch) {
+    if (!refreshTokenMatches(refreshToken, user.refreshTokenHash)) {
       throw new UnauthorizedException('Refresh token is not valid');
     }
 
@@ -109,7 +129,7 @@ export class AuthService {
     const { accessToken, refreshToken, refreshExpiresAt } =
       this.generateTokens(payload);
 
-    const refreshTokenHash = await bcrypt.hash(refreshToken, 10);
+    const refreshTokenHash = hashRefreshToken(refreshToken);
 
     // Update both refresh token and last login in a single operation
     // to prevent concurrent login race conditions

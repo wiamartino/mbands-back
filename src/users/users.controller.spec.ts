@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { UsersRepository } from './users.repository';
@@ -52,12 +53,31 @@ describe('UsersController', () => {
       expect(result).toEqual(mockUser);
     });
 
-    it('should return undefined if user not found', async () => {
+    it('should throw NotFoundException if user not found', async () => {
       jest.spyOn(service, 'findOne').mockResolvedValue(undefined);
 
-      const result = await controller.findOne('nonexistent');
+      await expect(controller.findOne('nonexistent')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
 
-      expect(result).toBeUndefined();
+    it('should never return password or refresh token data', async () => {
+      jest.spyOn(service, 'findOne').mockResolvedValue({
+        userId: 1,
+        username: 'testuser',
+        email: 'test@example.com',
+        password: '$2b$10$hash',
+        refreshTokenHash: 'abc',
+        refreshTokenExpiresAt: new Date(),
+        roles: [],
+      } as User);
+
+      const result = await controller.findOne('testuser');
+
+      expect(result).not.toHaveProperty('password');
+      expect(result).not.toHaveProperty('refreshTokenHash');
+      expect(result).not.toHaveProperty('refreshTokenExpiresAt');
+      expect(result).toHaveProperty('username', 'testuser');
     });
   });
 });

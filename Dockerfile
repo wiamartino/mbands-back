@@ -1,35 +1,34 @@
-# Use the official Node.js image as the base image
-FROM node:22-alpine
-
-# Set the working directory inside the container
+# ---- Build stage: full dependencies, compile TypeScript ----
+FROM node:22-alpine AS build
 WORKDIR /app
 
-# Copy package.json and package-lock.json to the working directory
 COPY package*.json ./
+RUN npm ci
 
-# Install dependencies
-RUN npm install
+COPY tsconfig*.json nest-cli.json ./
+COPY src ./src
+RUN npm run build \
+  # Keep only production dependencies for the runtime stage
+  && npm prune --omit=dev
 
-# Copy the rest of the application code to the working directory
-COPY . .
+# ---- Runtime stage: production dependencies and compiled code only ----
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
 
-# Build the application
-RUN npm run build
+COPY package*.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
 
-# Expose both HTTP and HTTPS ports
-EXPOSE 3000 3443
-
-# Create a non-root user in the Dockerfile
-RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
-
-# Set proper ownership of application files and directories
-RUN chown -R appuser:appgroup /app
-
-# Create certs directory with proper permissions
-RUN mkdir -p /app/certs && chown -R appuser:appgroup /app/certs
-
-# Set the user to the newly created non-root user
+# Run as an unprivileged user; certs are mounted at runtime, never baked in
+RUN addgroup -S appgroup && adduser -S -G appgroup appuser \
+  && mkdir -p /app/certs && chown -R appuser:appgroup /app
 USER appuser
 
-# Define the command to run the application
-CMD ["npm", "run", "start:prod"]
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "const p=process.env.PORT||3000,s=process.env.HTTPS_ENABLED==='true';require(s?'https':'http').get({host:'127.0.0.1',port:p,path:'/v1/health',rejectUnauthorized:false},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+
+# Apply pending migrations, then start the API
+CMD ["sh", "-c", "npm run migration:run:prod && node dist/main"]

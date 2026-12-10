@@ -129,7 +129,7 @@ describe('Component Performance Tests', () => {
       }
 
       console.log(`\n  Exception Filter Comparison:`);
-      results.forEach(({ type, message, avgTime }) => {
+      results.forEach(({ type, avgTime }) => {
         console.log(`    ${type}: ${avgTime.toFixed(4)}ms`);
       });
 

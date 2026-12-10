@@ -10,6 +10,7 @@ import {
   Index,
 } from 'typeorm';
 import { ApiProperty, ApiHideProperty } from '@nestjs/swagger';
+import { Exclude } from 'class-transformer';
 import { Role } from './role.entity';
 
 @Entity()
@@ -32,14 +33,17 @@ export class User {
   username: string;
 
   @ApiHideProperty()
+  @Exclude()
   @Column({ length: 255 })
   password: string;
 
   @ApiHideProperty()
+  @Exclude()
   @Column({ nullable: true, length: 500 })
   refreshTokenHash?: string;
 
   @ApiHideProperty()
+  @Exclude()
   @Column({ nullable: true })
   refreshTokenExpiresAt?: Date;
 
