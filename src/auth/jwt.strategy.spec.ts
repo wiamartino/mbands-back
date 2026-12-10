@@ -1,93 +1,103 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtStrategy } from './jwt.strategy';
 import { UsersService } from '../users/users.service';
 
 describe('JwtStrategy', () => {
   let strategy: JwtStrategy;
-  let usersService: UsersService;
+  let usersService: { findById: jest.Mock };
+
+  const activeUser = (overrides: Record<string, unknown> = {}) => ({
+    userId: 1,
+    username: 'testuser',
+    email: 'test@example.com',
+    isActive: true,
+    tokensValidAfter: null,
+    roles: [{ name: 'editor' }],
+    ...overrides,
+  });
+
+  const payload = (overrides: Record<string, unknown> = {}) => ({
+    sub: 1,
+    username: 'testuser',
+    email: 'test@example.com',
+    iat: Math.floor(Date.now() / 1000),
+    ...overrides,
+  });
 
   beforeEach(async () => {
+    usersService = { findById: jest.fn() };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JwtStrategy,
-        {
-          provide: UsersService,
-          useValue: {
-            findById: jest.fn(),
-          },
-        },
+        { provide: UsersService, useValue: usersService },
         {
           provide: ConfigService,
           useValue: {
-            get: jest.fn((key: string) => {
-              if (key === 'JWT_SECRET') {
-                return 'test-secret';
-              }
-              return null;
-            }),
+            get: jest.fn((key: string) =>
+              key === 'JWT_SECRET' ? 'test-secret' : null,
+            ),
           },
         },
       ],
     }).compile();
 
     strategy = module.get<JwtStrategy>(JwtStrategy);
-    usersService = module.get<UsersService>(UsersService);
   });
 
   it('should be defined', () => {
     expect(strategy).toBeDefined();
   });
 
-  describe('validate', () => {
-    it('should validate a JWT payload and return user data', async () => {
-      const mockUser = {
-        userId: 1,
-        username: 'testuser',
-        email: 'test@example.com',
-        roles: [],
-      } as any;
-      jest.spyOn(usersService, 'findById').mockResolvedValue(mockUser);
+  it('returns the user with role names', async () => {
+    usersService.findById.mockResolvedValue(activeUser());
 
-      const payload = {
-        sub: 1,
-        username: 'testuser',
-        email: 'test@example.com',
-      };
-      const result = await strategy.validate(payload);
+    const result = await strategy.validate(payload());
 
-      expect(usersService.findById).toHaveBeenCalledWith(1);
-      expect(result).toEqual({
-        userId: 1,
-        username: 'testuser',
-        email: 'test@example.com',
-        roles: [],
-      });
+    expect(usersService.findById).toHaveBeenCalledWith(1);
+    expect(result).toEqual({
+      userId: 1,
+      username: 'testuser',
+      email: 'test@example.com',
+      roles: ['editor'],
     });
+  });
 
-    it('should throw UnauthorizedException if user not found', async () => {
-      jest.spyOn(usersService, 'findById').mockResolvedValue(null);
+  it('rejects an unknown user', async () => {
+    usersService.findById.mockResolvedValue(null);
+    await expect(strategy.validate(payload({ sub: 999 }))).rejects.toThrow(
+      'User not found',
+    );
+  });
 
-      const payload = { sub: 999, username: 'nonexistent' };
+  it('rejects a deactivated user', async () => {
+    usersService.findById.mockResolvedValue(activeUser({ isActive: false }));
+    await expect(strategy.validate(payload())).rejects.toThrow(
+      UnauthorizedException,
+    );
+  });
 
-      await expect(strategy.validate(payload)).rejects.toThrow(
-        'User not found',
-      );
-    });
+  it('rejects a token issued before the session cutoff', async () => {
+    const cutoff = new Date();
+    usersService.findById.mockResolvedValue(
+      activeUser({ tokensValidAfter: cutoff }),
+    );
+    const issuedBefore = Math.floor(cutoff.getTime() / 1000) - 60;
 
-    it('should call findById with payload sub field', async () => {
-      const mockUser = {
-        userId: 42,
-        username: 'testuser',
-        email: 'test@example.com',
-        roles: [],
-      } as any;
-      jest.spyOn(usersService, 'findById').mockResolvedValue(mockUser);
+    await expect(
+      strategy.validate(payload({ iat: issuedBefore })),
+    ).rejects.toThrow('Session has ended');
+  });
 
-      const payload = { sub: 42, username: 'testuser' };
-      await strategy.validate(payload);
+  it('accepts a token issued in the same second as the cutoff', async () => {
+    const cutoff = new Date();
+    usersService.findById.mockResolvedValue(
+      activeUser({ tokensValidAfter: cutoff }),
+    );
 
-      expect(usersService.findById).toHaveBeenCalledWith(42);
-    });
+    await expect(
+      strategy.validate(payload({ iat: Math.floor(cutoff.getTime() / 1000) })),
+    ).resolves.toMatchObject({ userId: 1 });
   });
 });

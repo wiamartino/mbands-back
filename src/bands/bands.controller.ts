@@ -14,13 +14,17 @@ import { BandsService } from './bands.service';
 import { CreateBandDto } from './dto/create-band.dto';
 import { UpdateBandDto } from './dto/update-band.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles/roles.guard';
+import { RequireRole } from '../auth/roles/require-role.decorator';
+import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
 @Controller('bands')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class BandsController {
   constructor(private readonly bandsService: BandsService) {}
 
+  @RequireRole(RoleName.Editor)
   @Post()
   async create(@Body() createBandDto: CreateBandDto) {
     return this.bandsService.create(createBandDto);
@@ -78,6 +82,7 @@ export class BandsController {
     return this.bandsService.findOne(id);
   }
 
+  @RequireRole(RoleName.Editor)
   @Patch(':id')
   async update(
     @Param('id', ParseIntPipe) id: number,
@@ -86,6 +91,7 @@ export class BandsController {
     return this.bandsService.update(id, updateBandDto);
   }
 
+  @RequireRole(RoleName.Admin)
   @Delete(':id')
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.bandsService.remove(id);

@@ -44,6 +44,13 @@ export class UserResponseDto {
     example: '2023-01-01T00:00:00.000Z',
   })
   createdAt: Date;
+
+  @ApiProperty({
+    description: 'Role names: viewer, editor or admin',
+    example: ['viewer'],
+    type: [String],
+  })
+  roles: string[];
 }
 
 export class AuthResponseDto {

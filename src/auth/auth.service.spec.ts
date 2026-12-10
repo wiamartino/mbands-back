@@ -1,6 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { createHash } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
@@ -43,6 +48,9 @@ describe('AuthService', () => {
     updateRefreshToken: jest.fn(),
     updateLastLogin: jest.fn(),
     updateRefreshTokenAndLastLogin: jest.fn(),
+    findRoles: jest.fn(),
+    endSessions: jest.fn(),
+    updatePassword: jest.fn(),
   };
 
   const mockJwtService = {
@@ -188,6 +196,7 @@ describe('AuthService', () => {
           lastName: mockUser.lastName,
           isActive: mockUser.isActive,
           createdAt: mockUser.createdAt,
+          roles: [],
         },
       });
     });
@@ -202,7 +211,9 @@ describe('AuthService', () => {
       lastName: 'User',
     };
 
-    it('should register user successfully', async () => {
+    it('should register user successfully with the viewer role', async () => {
+      const viewerRole = { id: 1, name: 'viewer' };
+      mockUsersService.findRoles.mockResolvedValue([viewerRole]);
       mockUsersService.create.mockResolvedValue(mockUser);
       mockUsersService.updateRefreshTokenAndLastLogin.mockResolvedValue(
         undefined,
@@ -225,7 +236,9 @@ describe('AuthService', () => {
         firstName: registerDto.firstName,
         lastName: registerDto.lastName,
         isActive: true,
+        roles: [viewerRole],
       });
+      expect(mockUsersService.findRoles).toHaveBeenCalledWith(['viewer']);
       expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalledWith(
         mockUser.userId,
         refreshHash,
@@ -297,6 +310,110 @@ describe('AuthService', () => {
       });
 
       await expect(service.refreshTokens(prefix + 'new')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
+
+  describe('logout', () => {
+    it('ends all sessions of the user', async () => {
+      await service.logout(7);
+      expect(mockUsersService.endSessions).toHaveBeenCalledWith(7);
+    });
+  });
+
+  describe('getProfile', () => {
+    it('returns the user with role names', async () => {
+      mockUsersService.findById.mockResolvedValue({
+        ...mockUser,
+        roles: [{ name: 'editor' }],
+      });
+
+      const result = await service.getProfile(1);
+
+      expect(result).toMatchObject({
+        id: '1',
+        username: 'testuser',
+        roles: ['editor'],
+      });
+      expect(result).not.toHaveProperty('password');
+    });
+
+    it('rejects an unknown user', async () => {
+      mockUsersService.findById.mockResolvedValue(null);
+      await expect(service.getProfile(1)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
+
+  describe('changePassword', () => {
+    const dto = { currentPassword: 'Old!Pass1', newPassword: 'N3w!Pass1' };
+
+    beforeEach(() => {
+      mockUsersService.findById.mockResolvedValue(mockUser);
+      mockJwtService.sign
+        .mockReturnValueOnce('new-access')
+        .mockReturnValueOnce('new-refresh');
+      mockJwtService.decode.mockReturnValue({
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      });
+    });
+
+    it('stores the new hash, ends sessions and returns new tokens', async () => {
+      mockedBcrypt.compare.mockResolvedValue(true as never);
+      mockedBcrypt.hash.mockResolvedValue('new-hash' as never);
+
+      const result = await service.changePassword(1, dto);
+
+      expect(bcrypt.compare).toHaveBeenCalledWith(
+        'Old!Pass1',
+        'hashedPassword',
+      );
+      expect(mockUsersService.updatePassword).toHaveBeenCalledWith(
+        1,
+        'new-hash',
+      );
+      expect(result.access_token).toBe('new-access');
+      expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalledWith(
+        1,
+        sha256('new-refresh'),
+        expect.any(Date),
+      );
+    });
+
+    it('rejects a wrong current password', async () => {
+      mockedBcrypt.compare.mockResolvedValue(false as never);
+
+      await expect(service.changePassword(1, dto)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockUsersService.updatePassword).not.toHaveBeenCalled();
+    });
+
+    it('rejects reusing the current password', async () => {
+      mockedBcrypt.compare.mockResolvedValue(true as never);
+
+      await expect(
+        service.changePassword(1, {
+          currentPassword: 'Same!Pass1',
+          newPassword: 'Same!Pass1',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockUsersService.updatePassword).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('refreshTokens for a deactivated user', () => {
+    it('is rejected', async () => {
+      mockJwtService.verify.mockReturnValue({ sub: 1 });
+      mockUsersService.findById.mockResolvedValue({
+        ...mockUser,
+        isActive: false,
+        refreshTokenHash: refreshHash,
+      });
+
+      await expect(service.refreshTokens('refresh-token')).rejects.toThrow(
         UnauthorizedException,
       );
     });

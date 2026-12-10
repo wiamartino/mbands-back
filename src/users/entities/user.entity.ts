@@ -47,6 +47,15 @@ export class User {
   @Column({ nullable: true })
   refreshTokenExpiresAt?: Date;
 
+  /**
+   * Access tokens issued before this moment are rejected. Set on logout,
+   * password change and deactivation so existing sessions end at once.
+   */
+  @ApiHideProperty()
+  @Exclude()
+  @Column({ type: 'timestamp', nullable: true })
+  tokensValidAfter?: Date | null;
+
   @ApiProperty({
     description: 'Email address',
     example: 'john.doe@example.com',

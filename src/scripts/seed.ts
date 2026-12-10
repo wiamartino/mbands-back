@@ -12,6 +12,8 @@ import { Event } from '../events/entities/event.entity';
 import { Country } from '../countries/entities/country.entity';
 import { countries } from './countries';
 import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
+import { RoleName } from '../auth/roles/role-name.enum';
 
 async function seed() {
   const app = await NestFactory.create(AppModule);
@@ -26,26 +28,14 @@ async function seed() {
 
   console.log('Starting database seeding...');
 
-  // Create roles
-  const adminRoleExists = await roleRepo.findOne({ where: { name: 'Admin' } });
-  let adminRole = adminRoleExists;
-  if (!adminRole) {
-    adminRole = roleRepo.create({
-      name: 'Admin',
-      description: 'Full system access',
-    });
-    await roleRepo.save(adminRole);
-  }
-
-  const userRoleExists = await roleRepo.findOne({ where: { name: 'User' } });
-  let userRole = userRoleExists;
-  if (!userRole) {
-    userRole = roleRepo.create({
-      name: 'User',
-      description: 'Standard user access',
-    });
-    await roleRepo.save(userRole);
-  }
+  // Built-in roles (also created by migrations and at app startup)
+  const findRole = async (name: RoleName) => {
+    const existing = await roleRepo.findOne({ where: { name } });
+    return existing ?? roleRepo.save(roleRepo.create({ name }));
+  };
+  const adminRole = await findRole(RoleName.Admin);
+  const editorRole = await findRole(RoleName.Editor);
+  await findRole(RoleName.Viewer);
 
   // Create countries
   console.log('Creating countries...');
@@ -352,7 +342,10 @@ async function seed() {
   }
 
   // Create users with enhanced data
-  const hashedPassword = await bcrypt.hash('password123', 10);
+  // Never a fixed, guessable password: use SEED_PASSWORD or a random one
+  const seedPassword =
+    process.env.SEED_PASSWORD || randomBytes(12).toString('base64url');
+  const hashedPassword = await bcrypt.hash(seedPassword, 10);
 
   let adminUser = await userRepo.findOne({ where: { username: 'admin' } });
   if (!adminUser) {
@@ -377,20 +370,23 @@ async function seed() {
       firstName: 'John',
       lastName: 'Doe',
       isActive: true,
-      roles: [userRole],
+      roles: [editorRole],
     });
     await userRepo.save(regularUser);
   }
 
   console.log('Database seeded successfully with enhanced data!');
   console.log('Created:');
-  console.log('- 2 Roles (Admin, User)');
+  console.log('- 3 Roles (admin, editor, viewer)');
   console.log('- 2 Bands (Metallica, Pink Floyd)');
   console.log('- 3 Members');
   console.log('- 2 Albums');
   console.log('- 2 Songs');
   console.log('- 1 Event');
-  console.log('- 2 Users');
+  console.log('- 2 Users: admin (admin), john_doe (editor)');
+  if (!process.env.SEED_PASSWORD) {
+    console.log(`  Password for new seeded users: ${seedPassword}`);
+  }
 
   await app.close();
 }

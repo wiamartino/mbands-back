@@ -14,13 +14,17 @@ import { AlbumsService } from './albums.service';
 import { CreateAlbumDto } from './dto/create-album.dto';
 import { UpdateAlbumDto } from './dto/update-album.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles/roles.guard';
+import { RequireRole } from '../auth/roles/require-role.decorator';
+import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
 @Controller('albums')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class AlbumsController {
   constructor(private readonly albumsService: AlbumsService) {}
 
+  @RequireRole(RoleName.Editor)
   @Post()
   create(@Body() createAlbumDto: CreateAlbumDto) {
     return this.albumsService.create(createAlbumDto);
@@ -41,6 +45,7 @@ export class AlbumsController {
     return this.albumsService.findByBandId(id);
   }
 
+  @RequireRole(RoleName.Editor)
   @Patch(':id')
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -49,6 +54,7 @@ export class AlbumsController {
     return this.albumsService.update(id, updateAlbumDto);
   }
 
+  @RequireRole(RoleName.Admin)
   @Delete(':id')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.albumsService.remove(id);
