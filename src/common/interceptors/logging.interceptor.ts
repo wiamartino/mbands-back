@@ -86,19 +86,28 @@ export class LoggingInterceptor implements NestInterceptor {
       }),
       catchError((error) => {
         const duration = Date.now() - startTime;
-        const statusCode = error.status || 500;
+        // HTTP exceptions know their status. Other errors (e.g. database
+        // errors) get theirs from an exception filter later, so it is not
+        // known here
+        const statusCode: number | undefined =
+          typeof error?.getStatus === 'function'
+            ? error.getStatus()
+            : error?.status;
 
         const errorLog = {
           statusCode,
           duration,
-          error: error.message,
-          message: error.response?.message || error.message,
+          error: error?.message,
+          message: error?.response?.message || error?.message,
         };
 
-        this.logger.error(
-          `← ${requestLog.method} ${requestLog.url} ${statusCode} (+${duration}ms) [ERROR]`,
-          JSON.stringify(errorLog),
-        );
+        const logMessage = `← ${requestLog.method} ${requestLog.url} ${statusCode ?? 'error'} (+${duration}ms)`;
+        if (statusCode !== undefined && statusCode < 500) {
+          // Client errors (validation, auth, conflicts) are not server faults
+          this.logger.warn(logMessage, JSON.stringify(errorLog));
+        } else {
+          this.logger.error(`${logMessage} [ERROR]`, JSON.stringify(errorLog));
+        }
 
         throw error;
       }),

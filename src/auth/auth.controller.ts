@@ -3,8 +3,6 @@ import {
   Post,
   Body,
   UnauthorizedException,
-  ConflictException,
-  BadRequestException,
   HttpCode,
   HttpStatus,
   Get,
@@ -93,18 +91,9 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60000 } }) // 10 requests per minute
   @Post('register')
   async register(@Body() registerDto: RegisterDto): Promise<AuthResponseDto> {
-    try {
-      return await this.authService.register(registerDto);
-    } catch (error) {
-      if (error.code === '23505') {
-        // PostgreSQL unique violation
-        throw new ConflictException('Username or email already exists');
-      }
-      if (error instanceof ConflictException) {
-        throw error;
-      }
-      throw new BadRequestException('Registration failed');
-    }
+    // The service turns a duplicate username/email into 409; any other
+    // error keeps its own status (e.g. a database outage stays a 500)
+    return this.authService.register(registerDto);
   }
 
   @ApiOperation({ summary: 'Refresh access token' })

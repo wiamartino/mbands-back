@@ -12,6 +12,8 @@ interface JwtPayload {
   email: string;
   iat?: number;
   type?: TokenType;
+  /** The user's sessionVersion when the token was issued. */
+  sv?: number;
 }
 
 @Injectable()
@@ -43,12 +45,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (!user.isActive) {
       throw new UnauthorizedException('Account is deactivated');
     }
-    // iat has 1-second resolution: tokens issued in the same second as the
-    // cutoff (e.g. the new pair returned by a password change) stay valid
-    if (
-      user.tokensValidAfter &&
-      (payload.iat ?? 0) < Math.floor(user.tokensValidAfter.getTime() / 1000)
-    ) {
+    // Logout, password change and deactivation move sessionVersion on,
+    // which ends every access token issued before, to the exact request
+    if (payload.sv !== user.sessionVersion) {
       throw new UnauthorizedException('Session has ended, please log in again');
     }
 

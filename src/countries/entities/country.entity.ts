@@ -15,6 +15,20 @@ import { Event } from '../../events/entities/event.entity';
 @Entity()
 @Index(['name'])
 @Index(['code'])
+// Unique among countries that are not deleted, so a deleted country's name
+// and codes can be used again
+@Index('UQ_country_name_not_deleted', ['name'], {
+  unique: true,
+  where: '"deletedAt" IS NULL',
+})
+@Index('UQ_country_code_not_deleted', ['code'], {
+  unique: true,
+  where: '"deletedAt" IS NULL',
+})
+@Index('UQ_country_alpha2_not_deleted', ['alpha2Code'], {
+  unique: true,
+  where: '"deletedAt" IS NULL',
+})
 export class Country {
   @ApiProperty({
     description: 'Unique identifier for the country',
@@ -28,7 +42,7 @@ export class Country {
     example: 'United Kingdom',
     maxLength: 100,
   })
-  @Column({ unique: true, length: 100 })
+  @Column({ length: 100 })
   name: string;
 
   @ApiProperty({
@@ -37,7 +51,6 @@ export class Country {
     maxLength: 3,
   })
   @Column({
-    unique: true,
     length: 3,
     comment: 'ISO 3166-1 alpha-3 country code',
   })
@@ -49,7 +62,6 @@ export class Country {
     maxLength: 2,
   })
   @Column({
-    unique: true,
     length: 2,
     comment: 'ISO 3166-1 alpha-2 country code',
   })

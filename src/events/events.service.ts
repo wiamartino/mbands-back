@@ -78,13 +78,19 @@ export class EventsService {
   }
 
   async update(id: number, updateEventDto: UpdateEventDto): Promise<Event> {
-    const { bandId, countryId, ...fields } = updateEventDto;
+    const { bandId, countryId, version, ...fields } = updateEventDto;
     const changes: Record<string, unknown> = {
       ...definedOnly(fields),
       ...(await this.resolveRelations({ bandId, countryId })),
     };
 
-    await optimisticUpdate(this.eventsRepository, id, changes, 'Event');
+    await optimisticUpdate(
+      this.eventsRepository,
+      id,
+      changes,
+      'Event',
+      version,
+    );
     return this.findOne(id);
   }
 

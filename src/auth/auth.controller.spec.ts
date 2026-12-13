@@ -2,11 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { LoginDto, RegisterDto } from './dto';
-import {
-  UnauthorizedException,
-  ConflictException,
-  BadRequestException,
-} from '@nestjs/common';
+import { UnauthorizedException, ConflictException } from '@nestjs/common';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -141,15 +137,6 @@ describe('AuthController', () => {
       expect(result).toEqual(mockAuthResponse);
     });
 
-    it('should throw ConflictException for duplicate username/email', async () => {
-      const duplicateError = { code: '23505' };
-      mockAuthService.register.mockRejectedValue(duplicateError);
-
-      await expect(controller.register(registerDto)).rejects.toThrow(
-        ConflictException,
-      );
-    });
-
     it('should preserve ConflictException from service', async () => {
       const conflictException = new ConflictException('Custom conflict');
       mockAuthService.register.mockRejectedValue(conflictException);
@@ -159,12 +146,11 @@ describe('AuthController', () => {
       );
     });
 
-    it('should throw BadRequestException for other service errors', async () => {
-      mockAuthService.register.mockRejectedValue(new Error('Service error'));
+    it('should pass other service errors through unchanged', async () => {
+      const error = new Error('database unavailable');
+      mockAuthService.register.mockRejectedValue(error);
 
-      await expect(controller.register(registerDto)).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(controller.register(registerDto)).rejects.toBe(error);
     });
   });
 

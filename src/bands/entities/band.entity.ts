@@ -22,6 +22,12 @@ import {
 @Index(['genre'])
 @Index(['yearFormed'])
 @Index(['active'])
+// Unique among bands that are not deleted, so a deleted band's name can be
+// used again
+@Index('UQ_band_name_not_deleted', ['name'], {
+  unique: true,
+  where: '"deletedAt" IS NULL',
+})
 export class Band {
   @ApiProperty({
     description: 'Unique identifier for the band',
@@ -38,7 +44,7 @@ export class Band {
     example: 'The Beatles',
     maxLength: 255,
   })
-  @Column({ length: 255, unique: true })
+  @Column({ length: 255 })
   name: string;
 
   @ApiProperty({

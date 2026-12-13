@@ -3,16 +3,38 @@ import { UsersService } from './users.service';
 import { UsersRepository } from './users.repository';
 import { User } from './entities/user.entity';
 import { Role } from './entities/role.entity';
+import { RefreshSession } from './entities/refresh-session.entity';
 import { NotFoundException } from '@nestjs/common';
 import { In } from 'typeorm';
 import { RoleName } from '../auth/roles/role-name.enum';
+
+// Stands in for the entity manager passed to a transaction callback
+const deleteQuery = {
+  delete: jest.fn().mockReturnThis(),
+  from: jest.fn().mockReturnThis(),
+  where: jest.fn().mockReturnThis(),
+  andWhere: jest.fn().mockReturnThis(),
+  execute: jest.fn(),
+};
+const tx = {
+  insert: jest.fn(),
+  update: jest.fn(),
+  delete: jest.fn(),
+  createQueryBuilder: jest.fn(() => deleteQuery),
+};
 
 const mockUsersRepository = {
   findOne: jest.fn(),
   save: jest.fn(),
   update: jest.fn(),
   find: jest.fn(),
-  manager: { find: jest.fn() },
+  manager: {
+    find: jest.fn(),
+    findOne: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
+    transaction: jest.fn((work: (m: typeof tx) => unknown) => work(tx)),
+  },
 };
 
 describe('UsersService', () => {
@@ -125,54 +147,50 @@ describe('UsersService', () => {
     });
   });
 
-  describe('updateLastLogin', () => {
-    it('should update lastLoginAt timestamp', async () => {
-      mockUsersRepository.update.mockResolvedValue({ affected: 1 });
+  describe('sessions', () => {
+    const expiresAt = new Date('2030-01-01T00:00:00Z');
 
-      await service.updateLastLogin(1);
+    it('startSession stores the hash, records the login and prunes', async () => {
+      await service.startSession(3, 'hash', expiresAt);
 
-      expect(mockUsersRepository.update).toHaveBeenCalledWith(
-        1,
-        expect.objectContaining({
-          lastLoginAt: expect.any(Date),
-        }),
+      expect(tx.insert).toHaveBeenCalledWith(RefreshSession, {
+        userId: 3,
+        tokenHash: 'hash',
+        expiresAt,
+      });
+      expect(tx.update).toHaveBeenCalledWith(User, 3, {
+        lastLoginAt: expect.any(Date),
+      });
+      expect(deleteQuery.from).toHaveBeenCalledWith(RefreshSession);
+      expect(deleteQuery.execute).toHaveBeenCalled();
+    });
+
+    it('findSessionByTokenHash loads the user with roles', async () => {
+      await service.findSessionByTokenHash('hash');
+      expect(mockUsersRepository.manager.findOne).toHaveBeenCalledWith(
+        RefreshSession,
+        { where: { tokenHash: 'hash' }, relations: { user: { roles: true } } },
       );
     });
-  });
 
-  describe('updateRefreshToken', () => {
-    it('should update refresh token with expiration date', async () => {
-      mockUsersRepository.update.mockResolvedValue({ affected: 1 });
-      const expiresAt = new Date();
+    it('rotateSession only replaces the hash it was given', async () => {
+      mockUsersRepository.manager.update.mockResolvedValue({ affected: 1 });
 
-      await service.updateRefreshToken(1, 'tokenHash', expiresAt);
-
-      expect(mockUsersRepository.update).toHaveBeenCalledWith(1, {
-        refreshTokenHash: 'tokenHash',
-        refreshTokenExpiresAt: expiresAt,
-      });
+      await expect(
+        service.rotateSession(7, 'old', 'new', expiresAt),
+      ).resolves.toBe(true);
+      expect(mockUsersRepository.manager.update).toHaveBeenCalledWith(
+        RefreshSession,
+        { id: 7, tokenHash: 'old' },
+        { tokenHash: 'new', expiresAt, lastUsedAt: expect.any(Date) },
+      );
     });
 
-    it('should clear refresh token when hash is null', async () => {
-      mockUsersRepository.update.mockResolvedValue({ affected: 1 });
-
-      await service.updateRefreshToken(1, null);
-
-      expect(mockUsersRepository.update).toHaveBeenCalledWith(1, {
-        refreshTokenHash: null,
-        refreshTokenExpiresAt: null,
-      });
-    });
-
-    it('should set expiresAt to null when not provided', async () => {
-      mockUsersRepository.update.mockResolvedValue({ affected: 1 });
-
-      await service.updateRefreshToken(1, 'tokenHash', null);
-
-      expect(mockUsersRepository.update).toHaveBeenCalledWith(1, {
-        refreshTokenHash: 'tokenHash',
-        refreshTokenExpiresAt: null,
-      });
+    it('rotateSession reports a token that was already used', async () => {
+      mockUsersRepository.manager.update.mockResolvedValue({ affected: 0 });
+      await expect(
+        service.rotateSession(7, 'old', 'new', expiresAt),
+      ).resolves.toBe(false);
     });
   });
 
@@ -198,38 +216,41 @@ describe('UsersService', () => {
   });
 
   describe('session control', () => {
-    it('endSessions clears the refresh token and sets the cutoff', async () => {
+    const bumpsVersion = {
+      sessionVersion: expect.any(Function),
+    };
+
+    it('endSessions bumps sessionVersion and deletes all sessions', async () => {
       await service.endSessions(3);
-      expect(mockUsersRepository.update).toHaveBeenCalledWith(3, {
-        refreshTokenHash: null,
-        refreshTokenExpiresAt: null,
-        tokensValidAfter: expect.any(Date),
-      });
+      expect(tx.update).toHaveBeenCalledWith(User, 3, bumpsVersion);
+      expect(tx.delete).toHaveBeenCalledWith(RefreshSession, { userId: 3 });
+      expect(tx.update.mock.calls[0][2].sessionVersion()).toBe(
+        '"sessionVersion" + 1',
+      );
     });
 
     it('updatePassword stores the hash and ends sessions', async () => {
       await service.updatePassword(3, 'hash');
-      expect(mockUsersRepository.update).toHaveBeenCalledWith(3, {
+      expect(tx.update).toHaveBeenCalledWith(User, 3, {
         password: 'hash',
-        refreshTokenHash: null,
-        refreshTokenExpiresAt: null,
-        tokensValidAfter: expect.any(Date),
+        ...bumpsVersion,
       });
+      expect(tx.delete).toHaveBeenCalledWith(RefreshSession, { userId: 3 });
     });
 
     it('deactivating ends sessions; reactivating does not', async () => {
       await service.setActive(3, false);
-      expect(mockUsersRepository.update).toHaveBeenLastCalledWith(3, {
+      expect(tx.update).toHaveBeenCalledWith(User, 3, {
         isActive: false,
-        refreshTokenHash: null,
-        refreshTokenExpiresAt: null,
-        tokensValidAfter: expect.any(Date),
+        ...bumpsVersion,
       });
+      expect(tx.delete).toHaveBeenCalledWith(RefreshSession, { userId: 3 });
 
       await service.setActive(3, true);
       expect(mockUsersRepository.update).toHaveBeenLastCalledWith(3, {
         isActive: true,
       });
+      expect(tx.update).toHaveBeenCalledTimes(1);
     });
   });
 });

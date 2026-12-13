@@ -1,9 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateAlbumDto } from './dto/create-album.dto';
 import { UpdateAlbumDto } from './dto/update-album.dto';
 import { Album } from './entities/album.entity';
 import { Band } from '../bands/entities/band.entity';
-import { Repository, UpdateResult } from 'typeorm';
+import { Not, Repository, UpdateResult } from 'typeorm';
+import { Song } from '../songs/entities/song.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { buildPaginationParams } from '../common/pagination';
@@ -70,7 +75,7 @@ export class AlbumsService {
   }
 
   async update(id: number, updateAlbumDto: UpdateAlbumDto): Promise<Album> {
-    const { bandId, ...fields } = updateAlbumDto;
+    const { bandId, version, ...fields } = updateAlbumDto;
     const changes: Record<string, unknown> = definedOnly(fields);
     if (bandId !== undefined) {
       changes.band = await findRelatedOrFail(
@@ -79,9 +84,24 @@ export class AlbumsService {
         bandId,
         'Band',
       );
+      // Songs on an album must belong to the album's band
+      const foreignSongs = await this.albumsRepository.manager.count(Song, {
+        where: { albums: { id }, band: { id: Not(bandId) } },
+      });
+      if (foreignSongs > 0) {
+        throw new ConflictException(
+          `Album has ${foreignSongs} song(s) of its current band; move or unlink them before changing the band`,
+        );
+      }
     }
 
-    await optimisticUpdate(this.albumsRepository, id, changes, 'Album');
+    await optimisticUpdate(
+      this.albumsRepository,
+      id,
+      changes,
+      'Album',
+      version,
+    );
     return this.findOne(id);
   }
 

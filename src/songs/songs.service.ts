@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateSongDto } from './dto/create-song.dto';
 import { UpdateSongDto } from './dto/update-song.dto';
 import { Song } from './entities/song.entity';
@@ -12,6 +16,16 @@ import { idempotentSoftDelete } from '../common/soft-delete';
 import { findRelatedOrFail, findManyRelatedOrFail } from '../common/relations';
 import { definedOnly } from '../common/optimistic-update';
 
+/** A song can only be on albums of its own band. */
+function assertAlbumsOfBand(albums: Album[], band: Band): void {
+  const foreign = albums.filter((album) => album.band?.id !== band.id);
+  if (foreign.length > 0) {
+    throw new BadRequestException(
+      `Albums ${foreign.map((a) => a.id).join(', ')} do not belong to band ${band.id}`,
+    );
+  }
+}
+
 @Injectable()
 export class SongsService {
   constructor(
@@ -24,8 +38,11 @@ export class SongsService {
     const manager = this.songsRepository.manager;
     const band = await findRelatedOrFail(manager, Band, bandId, 'Band');
     const albums = albumIds
-      ? await findManyRelatedOrFail(manager, Album, albumIds, 'Albums')
+      ? await findManyRelatedOrFail(manager, Album, albumIds, 'Albums', {
+          band: true,
+        })
       : [];
+    assertAlbumsOfBand(albums, band);
 
     const song = this.songsRepository.create({
       ...fields,
@@ -62,7 +79,10 @@ export class SongsService {
   }
 
   async update(id: number, updateSongDto: UpdateSongDto): Promise<Song> {
-    const song = await this.songsRepository.findOne({ where: { id } });
+    const song = await this.songsRepository.findOne({
+      where: { id },
+      relations: { band: true, albums: { band: true } },
+    });
     if (!song) {
       throw new NotFoundException('Song not found');
     }
@@ -80,7 +100,12 @@ export class SongsService {
         Album,
         albumIds,
         'Albums',
+        { band: true },
       );
+    }
+    // Checks the albums the song will have, also when only the band changes
+    if (bandId !== undefined || albumIds !== undefined) {
+      assertAlbumsOfBand(song.albums ?? [], song.band);
     }
 
     await this.songsRepository.save(song);

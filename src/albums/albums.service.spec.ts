@@ -1,3 +1,6 @@
+import { ConflictException } from '@nestjs/common';
+import { Not } from 'typeorm';
+import { Song } from '../songs/entities/song.entity';
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { Band } from '../bands/entities/band.entity';
@@ -14,7 +17,7 @@ const mockAlbumsRepository = {
   delete: jest.fn(),
   softDelete: jest.fn(),
   findOneWithRelations: jest.fn(),
-  manager: { findOne: jest.fn(), find: jest.fn() },
+  manager: { findOne: jest.fn(), find: jest.fn(), count: jest.fn() },
 };
 
 describe('AlbumsService', () => {
@@ -142,5 +145,20 @@ describe('AlbumsService', () => {
       { id: 1, deletedAt: expect.any(Object), version: 1 },
       { deletedAt: expect.any(Date) },
     );
+  });
+
+  describe('changing the band', () => {
+    it('is refused while the album has songs of its current band', async () => {
+      mockAlbumsRepository.manager.findOne.mockResolvedValue({ id: 7 });
+      mockAlbumsRepository.manager.count.mockResolvedValue(2);
+
+      await expect(service.update(1, { bandId: 7 })).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockAlbumsRepository.manager.count).toHaveBeenCalledWith(Song, {
+        where: { albums: { id: 1 }, band: { id: Not(7) } },
+      });
+      expect(mockAlbumsRepository.update).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,5 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConflictException } from '@nestjs/common';
 import { CountriesService } from './countries.service';
+import { Band } from '../bands/entities/band.entity';
+import { Event } from '../events/entities/event.entity';
 import { Country } from './entities/country.entity';
 import { NotFoundException } from '@nestjs/common';
 import { CountriesRepository } from './countries.repository';
@@ -21,6 +24,7 @@ describe('CountriesService', () => {
     delete: jest.fn(),
     softDelete: jest.fn(),
     createQueryBuilder: jest.fn(),
+    manager: { count: jest.fn() },
   };
 
   beforeEach(async () => {
@@ -79,6 +83,43 @@ describe('CountriesService', () => {
       mockCountriesRepository.findOneActive.mockResolvedValue(null);
 
       await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('remove', () => {
+    it('refuses a country still used by bands or events', async () => {
+      mockCountriesRepository.manager.count
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(1);
+
+      await expect(service.remove(5)).rejects.toThrow(
+        new ConflictException(
+          'Country is still used by 2 band(s) and 1 event(s)',
+        ),
+      );
+      expect(mockCountriesRepository.manager.count).toHaveBeenCalledWith(Band, {
+        where: { country: { id: 5 } },
+      });
+      expect(mockCountriesRepository.manager.count).toHaveBeenCalledWith(
+        Event,
+        { where: { country: { id: 5 } } },
+      );
+      expect(mockCountriesRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('soft-deletes a country nothing uses', async () => {
+      mockCountriesRepository.manager.count.mockResolvedValue(0);
+      mockCountriesRepository.findOne.mockResolvedValue({
+        id: 5,
+        deletedAt: null,
+      });
+      mockCountriesRepository.update.mockResolvedValue({ affected: 1 });
+
+      await expect(service.remove(5)).resolves.toEqual({ affected: 1 });
+      expect(mockCountriesRepository.update).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 5 }),
+        { deletedAt: expect.any(Date) },
+      );
     });
   });
 });
