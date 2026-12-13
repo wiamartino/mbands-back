@@ -6,9 +6,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from './entities/user.entity';
 import { UsersRepository } from './users.repository';
 import { Role } from './entities/role.entity';
+import { RefreshSession } from './entities/refresh-session.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User, Role])],
+  imports: [TypeOrmModule.forFeature([User, Role, RefreshSession])],
   providers: [UsersService, UsersRepository, RolesBootstrap],
   controllers: [UsersController],
   exports: [UsersService],

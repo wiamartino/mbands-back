@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Band } from '../bands/entities/band.entity';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
@@ -152,6 +152,59 @@ describe('MembersService', () => {
       await service.update(1, { bandId: 2 });
 
       expect(mockRepository.update).toHaveBeenCalledWith(1, { band });
+    });
+  });
+
+  describe('date order', () => {
+    it('rejects a leaveDate before the joinDate on create', async () => {
+      await expect(
+        service.create({
+          name: 'M',
+          instrument: 'Bass',
+          bandId: 1,
+          joinDate: '2020-05-01',
+          leaveDate: '2019-12-31',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('compares against the stored joinDate on update', async () => {
+      // pg returns date columns as local-midnight Dates
+      mockRepository.findOne.mockResolvedValue({
+        id: 1,
+        joinDate: new Date(2020, 4, 1),
+        leaveDate: null,
+      });
+
+      await expect(
+        service.update(1, { leaveDate: '2020-04-30' }),
+      ).rejects.toThrow('leaveDate must not be before joinDate');
+      expect(mockRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts leaving on the joining day', async () => {
+      mockRepository.findOne.mockResolvedValue({
+        id: 1,
+        joinDate: new Date(2020, 4, 1),
+        leaveDate: null,
+      });
+
+      await service.update(1, { leaveDate: '2020-05-01' });
+      expect(mockRepository.update).toHaveBeenCalledWith(1, {
+        leaveDate: '2020-05-01',
+      });
+    });
+
+    it('accepts clearing the leaveDate', async () => {
+      mockRepository.findOne.mockResolvedValue({
+        id: 1,
+        joinDate: new Date(2020, 4, 1),
+        leaveDate: new Date(2021, 0, 1),
+      });
+
+      await service.update(1, { leaveDate: null as unknown as string });
+      expect(mockRepository.update).toHaveBeenCalled();
     });
   });
 

@@ -13,7 +13,7 @@ describe('JwtStrategy', () => {
     username: 'testuser',
     email: 'test@example.com',
     isActive: true,
-    tokensValidAfter: null,
+    sessionVersion: 2,
     roles: [{ name: 'editor' }],
     ...overrides,
   });
@@ -24,6 +24,7 @@ describe('JwtStrategy', () => {
     email: 'test@example.com',
     iat: Math.floor(Date.now() / 1000),
     type: 'access' as const,
+    sv: 2,
     ...overrides,
   });
 
@@ -94,26 +95,27 @@ describe('JwtStrategy', () => {
     );
   });
 
-  it('rejects a token issued before the session cutoff', async () => {
-    const cutoff = new Date();
-    usersService.findById.mockResolvedValue(
-      activeUser({ tokensValidAfter: cutoff }),
-    );
-    const issuedBefore = Math.floor(cutoff.getTime() / 1000) - 60;
+  it('rejects a token from before logout or a password change', async () => {
+    // sessionVersion moved on from 2 to 3
+    usersService.findById.mockResolvedValue(activeUser({ sessionVersion: 3 }));
 
-    await expect(
-      strategy.validate(payload({ iat: issuedBefore })),
-    ).rejects.toThrow('Session has ended');
+    await expect(strategy.validate(payload())).rejects.toThrow(
+      'Session has ended',
+    );
   });
 
-  it('accepts a token issued in the same second as the cutoff', async () => {
-    const cutoff = new Date();
-    usersService.findById.mockResolvedValue(
-      activeUser({ tokensValidAfter: cutoff }),
-    );
+  it('accepts a token issued in the same second, after the cutoff', async () => {
+    usersService.findById.mockResolvedValue(activeUser({ sessionVersion: 3 }));
 
-    await expect(
-      strategy.validate(payload({ iat: Math.floor(cutoff.getTime() / 1000) })),
-    ).resolves.toMatchObject({ userId: 1 });
+    await expect(strategy.validate(payload({ sv: 3 }))).resolves.toMatchObject({
+      userId: 1,
+    });
+  });
+
+  it('rejects a token without a session version', async () => {
+    usersService.findById.mockResolvedValue(activeUser());
+    await expect(strategy.validate(payload({ sv: undefined }))).rejects.toThrow(
+      'Session has ended',
+    );
   });
 });

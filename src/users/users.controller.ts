@@ -24,17 +24,9 @@ import { buildPaginationParams } from '../common/pagination';
 import { SetRolesDto } from './dto/set-roles.dto';
 import { SetStatusDto } from './dto/set-status.dto';
 
-export type PublicUser = Omit<
-  User,
-  'password' | 'refreshTokenHash' | 'refreshTokenExpiresAt' | 'tokensValidAfter'
->;
+export type PublicUser = Omit<User, 'password' | 'sessionVersion'>;
 
-const SECRET_FIELDS = [
-  'password',
-  'refreshTokenHash',
-  'refreshTokenExpiresAt',
-  'tokensValidAfter',
-] as const;
+const SECRET_FIELDS = ['password', 'sessionVersion'] as const;
 
 /** Never expose credential material, even if serialization is bypassed. */
 function toPublicUser(user: User): PublicUser {

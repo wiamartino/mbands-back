@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { Member } from './entities/member.entity';
@@ -11,6 +15,32 @@ import { idempotentSoftDelete } from '../common/soft-delete';
 import { findRelatedOrFail } from '../common/relations';
 import { definedOnly } from '../common/optimistic-update';
 
+/**
+ * Calendar day (YYYY-MM-DD) of a date column value or a date string from a
+ * request. The pg driver returns `date` columns as local-midnight Dates.
+ */
+function toDay(value: Date | string | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (value instanceof Date) {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+  }
+  return value.slice(0, 10);
+}
+
+function assertDatesInOrder(
+  joinDate: Date | string | null | undefined,
+  leaveDate: Date | string | null | undefined,
+): void {
+  const join = toDay(joinDate);
+  const leave = toDay(leaveDate);
+  if (join && leave && leave < join) {
+    throw new BadRequestException('leaveDate must not be before joinDate');
+  }
+}
+
 @Injectable()
 export class MembersService {
   constructor(
@@ -20,6 +50,7 @@ export class MembersService {
 
   async create(createMemberDto: CreateMemberDto): Promise<Member> {
     const { bandId, ...fields } = createMemberDto;
+    assertDatesInOrder(fields.joinDate, fields.leaveDate);
     const band = await findRelatedOrFail(
       this.membersRepository.manager,
       Band,
@@ -54,9 +85,14 @@ export class MembersService {
 
   async update(id: number, updateMemberDto: UpdateMemberDto): Promise<Member> {
     // 404 before writing anything
-    await this.findOne(id);
+    const existing = await this.findOne(id);
 
     const { bandId, ...fields } = updateMemberDto;
+    // Check the dates the member will have after the update
+    assertDatesInOrder(
+      fields.joinDate !== undefined ? fields.joinDate : existing.joinDate,
+      fields.leaveDate !== undefined ? fields.leaveDate : existing.leaveDate,
+    );
     const changes: Record<string, unknown> = definedOnly(fields);
     if (bandId !== undefined) {
       changes.band = await findRelatedOrFail(

@@ -8,7 +8,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
-import { createHash, timingSafeEqual } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import {
@@ -27,6 +27,7 @@ const DUMMY_PASSWORD_HASH =
  * Refresh tokens are JWTs longer than bcrypt's 72-byte input limit, so bcrypt
  * would only compare the (shared) header and payload prefix. A SHA-256 digest
  * covers the whole token; tokens are high-entropy so no salt/stretching needed.
+ * The digest is also how a refresh token finds its session row.
  */
 function hashRefreshToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -37,12 +38,6 @@ function hashRefreshToken(token: string): string {
  * so without this a refresh token would also pass as an access token.
  */
 export type TokenType = 'access' | 'refresh';
-
-function refreshTokenMatches(token: string, storedHash: string): boolean {
-  const actual = Buffer.from(hashRefreshToken(token), 'hex');
-  const expected = Buffer.from(storedHash, 'hex');
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
-}
 
 @Injectable()
 export class AuthService {
@@ -100,31 +95,45 @@ export class AuthService {
     }
   }
 
+  /**
+   * Exchanges a refresh token for a new pair. Only the session (device) the
+   * token belongs to is rotated; the user's other devices are unaffected.
+   * Each refresh token works once.
+   */
   async refreshTokens(refreshToken: string): Promise<AuthResponseDto> {
     const refreshPayload = this.verifyRefreshToken(refreshToken);
     // Tokens issued before the type claim have none; those are still
-    // accepted here because the stored-hash check below binds them anyway
+    // accepted here because the stored-hash lookup below binds them anyway
     if (refreshPayload.type === 'access') {
       throw new UnauthorizedException('Invalid refresh token');
     }
-    const user = await this.userService.findById(refreshPayload.sub);
 
-    if (!user?.refreshTokenHash || !user.isActive) {
+    const oldHash = hashRefreshToken(refreshToken);
+    const session = await this.userService.findSessionByTokenHash(oldHash);
+    const user = session?.user;
+    if (!session || !user || user.userId !== refreshPayload.sub) {
       throw new UnauthorizedException('Refresh token is not valid');
     }
-
-    if (!refreshTokenMatches(refreshToken, user.refreshTokenHash)) {
-      throw new UnauthorizedException('Refresh token is not valid');
-    }
-
-    if (
-      user.refreshTokenExpiresAt &&
-      user.refreshTokenExpiresAt.getTime() < Date.now()
-    ) {
+    if (session.expiresAt.getTime() < Date.now()) {
+      await this.userService.deleteSession(session.id);
       throw new UnauthorizedException('Refresh token expired');
     }
+    if (!user.isActive) {
+      throw new UnauthorizedException('Refresh token is not valid');
+    }
 
-    return this.buildAuthResponse(user);
+    const tokens = this.generateTokens(user);
+    const rotated = await this.userService.rotateSession(
+      session.id,
+      oldHash,
+      hashRefreshToken(tokens.refreshToken),
+      tokens.refreshExpiresAt,
+    );
+    if (!rotated) {
+      // Used by a concurrent request, or the session ended meanwhile
+      throw new UnauthorizedException('Refresh token is not valid');
+    }
+    return this.toAuthResponse(user, tokens);
   }
 
   /** Ends all of the user's sessions (refresh and access tokens). */
@@ -167,7 +176,13 @@ export class AuthService {
       userId,
       await this.hashPassword(dto.newPassword),
     );
-    return this.buildAuthResponse(user);
+    // Reload: the update moved sessionVersion on, and the new tokens must
+    // carry the new value
+    const updated = await this.userService.findById(userId);
+    if (!updated) {
+      throw new UnauthorizedException('User not found');
+    }
+    return this.buildAuthResponse(updated);
   }
 
   private hashPassword(password: string): Promise<string> {
@@ -200,38 +215,41 @@ export class AuthService {
     }
   }
 
+  /** Issues a token pair for a new session (login, register, password change). */
   private async buildAuthResponse(user: User): Promise<AuthResponseDto> {
-    const payload = {
-      sub: user.userId,
-      username: user.username,
-      email: user.email,
-    };
-
-    const { accessToken, refreshToken, refreshExpiresAt } =
-      this.generateTokens(payload);
-
-    const refreshTokenHash = hashRefreshToken(refreshToken);
-
-    // Update both refresh token and last login in a single operation
-    // to prevent concurrent login race conditions
-    await this.userService.updateRefreshTokenAndLastLogin(
+    const tokens = this.generateTokens(user);
+    await this.userService.startSession(
       user.userId,
-      refreshTokenHash,
-      refreshExpiresAt,
+      hashRefreshToken(tokens.refreshToken),
+      tokens.refreshExpiresAt,
     );
+    return this.toAuthResponse(user, tokens);
+  }
 
+  private toAuthResponse(
+    user: User,
+    tokens: { accessToken: string; refreshToken: string },
+  ): AuthResponseDto {
     return {
-      access_token: accessToken,
-      refresh_token: refreshToken,
+      access_token: tokens.accessToken,
+      refresh_token: tokens.refreshToken,
       user: this.toUserResponse(user),
     };
   }
 
-  private generateTokens(payload: any): {
+  private generateTokens(user: User): {
     accessToken: string;
     refreshToken: string;
-    refreshExpiresAt: Date | null;
+    refreshExpiresAt: Date;
   } {
+    const payload = {
+      sub: user.userId,
+      username: user.username,
+      email: user.email,
+      // Access tokens stop working once the user's sessionVersion moves on
+      sv: user.sessionVersion ?? 0,
+    };
+
     const accessToken = this.jwtService.sign(
       { ...payload, type: 'access' satisfies TokenType },
       {
@@ -248,7 +266,9 @@ export class AuthService {
       this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') || '7d';
 
     const refreshToken = this.jwtService.sign(
-      { ...payload, type: 'refresh' satisfies TokenType },
+      // jti makes every refresh token unique, even two issued in the same
+      // second, since the token's hash identifies its session
+      { ...payload, type: 'refresh' satisfies TokenType, jti: randomUUID() },
       {
         secret: refreshSecret,
         expiresIn: refreshExpiresIn as any,
@@ -256,7 +276,10 @@ export class AuthService {
     );
 
     const decoded = this.jwtService.decode(refreshToken) as { exp?: number };
-    const refreshExpiresAt = decoded?.exp ? new Date(decoded.exp * 1000) : null;
+    if (!decoded?.exp) {
+      throw new Error('Refresh token was signed without an expiry');
+    }
+    const refreshExpiresAt = new Date(decoded.exp * 1000);
 
     return { accessToken, refreshToken, refreshExpiresAt };
   }

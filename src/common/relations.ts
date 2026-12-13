@@ -1,5 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
-import { EntityManager, EntityTarget, In, ObjectLiteral } from 'typeorm';
+import {
+  EntityManager,
+  EntityTarget,
+  FindOptionsRelations,
+  In,
+  ObjectLiteral,
+} from 'typeorm';
 
 /**
  * Loads a related entity by id (e.g. the Band behind a `bandId` in a DTO)
@@ -26,6 +32,7 @@ export async function findManyRelatedOrFail<T extends ObjectLiteral>(
   entity: EntityTarget<T>,
   ids: number[],
   label: string,
+  relations?: FindOptionsRelations<T>,
 ): Promise<T[]> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) {
@@ -33,6 +40,7 @@ export async function findManyRelatedOrFail<T extends ObjectLiteral>(
   }
   const found = await manager.find(entity, {
     where: { id: In(unique) } as any,
+    ...(relations ? { relations } : {}),
   });
   if (found.length !== unique.length) {
     const foundIds = new Set(found.map((e: any) => e.id));

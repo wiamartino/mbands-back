@@ -9,6 +9,7 @@ import { Album } from './albums/entities/album.entity';
 import { Song } from './songs/entities/song.entity';
 import { User } from './users/entities/user.entity';
 import { Role } from './users/entities/role.entity';
+import { RefreshSession } from './users/entities/refresh-session.entity';
 import { Event } from './events/entities/event.entity';
 import { Country } from './countries/entities/country.entity';
 
@@ -30,7 +31,17 @@ export default new DataSource({
     ? undefined
     : configService.get('DB_PASSWORD') || 'password',
   database: databaseUrl ? undefined : configService.get('DB_NAME') || 'mbands',
-  entities: [Band, Member, Album, Song, User, Role, Event, Country],
+  entities: [
+    Band,
+    Member,
+    Album,
+    Song,
+    User,
+    Role,
+    RefreshSession,
+    Event,
+    Country,
+  ],
   // Resolved next to this file: src/migrations/*.ts under ts-node,
   // dist/migrations/*.js in the compiled production image
   migrations: [join(__dirname, 'migrations', '*.{ts,js}')],

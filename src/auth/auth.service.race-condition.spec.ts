@@ -37,9 +37,7 @@ describe('AuthService - Race Condition Fixes', () => {
             findById: jest.fn(),
             create: jest.fn(),
             findRoles: jest.fn().mockResolvedValue([{ id: 1, name: 'viewer' }]),
-            updateLastLogin: jest.fn(),
-            updateRefreshToken: jest.fn(),
-            updateRefreshTokenAndLastLogin: jest.fn(),
+            startSession: jest.fn(),
           },
         },
         {
@@ -124,9 +122,6 @@ describe('AuthService - Race Condition Fixes', () => {
       (usersService.create as jest.Mock).mockResolvedValueOnce(mockUser);
       (jwtService.sign as jest.Mock).mockReturnValue('token');
       (configService.get as jest.Mock).mockReturnValue('secret');
-      (
-        usersService.updateRefreshTokenAndLastLogin as jest.Mock
-      ).mockResolvedValueOnce(undefined);
 
       await authService.register(registerDto);
 
@@ -135,19 +130,14 @@ describe('AuthService - Race Condition Fixes', () => {
     });
   });
 
-  describe('login - Atomic Token Update', () => {
-    it('should update refresh token and last login atomically', async () => {
-      (usersService.findOne as jest.Mock).mockResolvedValueOnce(mockUser);
+  describe('login - Atomic Session Start', () => {
+    it('stores the session and last login in one call', async () => {
       (jwtService.sign as jest.Mock).mockReturnValue('token');
       (configService.get as jest.Mock).mockReturnValue('secret');
-      (
-        usersService.updateRefreshTokenAndLastLogin as jest.Mock
-      ).mockResolvedValueOnce(undefined);
 
-      await authService.login(mockUser);
+      await authService.login(mockUser as any);
 
-      expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalled();
-      expect(usersService.updateLastLogin).not.toHaveBeenCalled();
+      expect(usersService.startSession).toHaveBeenCalledTimes(1);
     });
   });
 });

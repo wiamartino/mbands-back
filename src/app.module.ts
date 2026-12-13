@@ -22,8 +22,10 @@ import { Album } from './albums/entities/album.entity';
 import { Song } from './songs/entities/song.entity';
 import { User } from './users/entities/user.entity';
 import { Role } from './users/entities/role.entity';
+import { RefreshSession } from './users/entities/refresh-session.entity';
 import { Event } from './events/entities/event.entity';
 import { Country } from './countries/entities/country.entity';
+import { envNumber } from './common/env';
 
 @Module({
   imports: [
@@ -63,8 +65,8 @@ import { Country } from './countries/entities/country.entity';
     // Global default; auth routes tighten it with @Throttle()
     ThrottlerModule.forRoot([
       {
-        ttl: Number(process.env.THROTTLE_TTL) || 60000,
-        limit: Number(process.env.THROTTLE_LIMIT) || 100,
+        ttl: envNumber('THROTTLE_TTL', 60000),
+        limit: envNumber('THROTTLE_LIMIT', 100),
       },
     ]),
     TypeOrmModule.forRootAsync({
@@ -75,7 +77,17 @@ import { Country } from './countries/entities/country.entity';
         return {
           type: 'postgres',
           url: process.env.DATABASE_URL,
-          entities: [Band, Member, Album, Song, User, Role, Event, Country],
+          entities: [
+            Band,
+            Member,
+            Album,
+            Song,
+            User,
+            Role,
+            RefreshSession,
+            Event,
+            Country,
+          ],
           synchronize: isTest, // Enable auto-sync for tests, disable for dev/prod
           logging: !isProduction && !isTest,
           // Log only errors in production
@@ -84,23 +96,23 @@ import { Country } from './countries/entities/country.entity';
           extra: {
             // Maximum number of clients in the pool
             // Production: 20-50 depending on load, Development: 10
-            max: Number(process.env.DB_POOL_MAX) || (isProduction ? 30 : 10),
+            max: envNumber('DB_POOL_MAX', isProduction ? 30 : 10),
 
             // Minimum number of clients in the pool
             // Keep connections warm for faster queries
-            min: Number(process.env.DB_POOL_MIN) || (isProduction ? 5 : 2),
+            min: envNumber('DB_POOL_MIN', isProduction ? 5 : 2),
 
             // Close idle clients after 30 seconds (production) or 10 seconds (dev)
-            idleTimeoutMillis:
-              Number(process.env.DB_POOL_IDLE) ||
-              (isProduction ? 30000 : 10000),
+            idleTimeoutMillis: envNumber(
+              'DB_POOL_IDLE',
+              isProduction ? 30000 : 10000,
+            ),
 
             // Return an error after 10 seconds if connection cannot be established
-            connectionTimeoutMillis:
-              Number(process.env.DB_POOL_TIMEOUT) || 10000,
+            connectionTimeoutMillis: envNumber('DB_POOL_TIMEOUT', 10000),
 
-            // Number of times to retry connecting
-            maxUses: Number(process.env.DB_POOL_MAX_USES) || 7500,
+            // Recycle a client after this many queries
+            maxUses: envNumber('DB_POOL_MAX_USES', 7500),
 
             // Allow idle clients to be closed
             allowExitOnIdle: !isProduction,
@@ -110,8 +122,7 @@ import { Country } from './countries/entities/country.entity';
             keepAliveInitialDelayMillis: 10000,
 
             // Query timeout (30 seconds)
-            statement_timeout:
-              Number(process.env.DB_STATEMENT_TIMEOUT) || 30000,
+            statement_timeout: envNumber('DB_STATEMENT_TIMEOUT', 30000),
 
             // Application name for easier monitoring in pg_stat_activity
             application_name: process.env.DB_APP_NAME || 'mbands-api',
@@ -130,13 +141,13 @@ import { Country } from './countries/entities/country.entity';
               : {}),
           },
           // Retry connection attempts
-          retryAttempts: Number(process.env.DB_RETRY_ATTEMPTS) || 10,
-          retryDelay: Number(process.env.DB_RETRY_DELAY) || 3000,
+          retryAttempts: envNumber('DB_RETRY_ATTEMPTS', 10),
+          retryDelay: envNumber('DB_RETRY_DELAY', 3000),
           // Auto-load entities
           autoLoadEntities: true,
           // Connection pool eviction
           maxQueryExecutionTime: isProduction
-            ? Number(process.env.DB_MAX_QUERY_TIME) || 5000
+            ? envNumber('DB_MAX_QUERY_TIME', 5000)
             : 10000,
         };
       },

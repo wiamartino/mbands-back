@@ -1,8 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateCountryDto } from './dto/create-country.dto';
 import { UpdateCountryDto } from './dto/update-country.dto';
 import { Country } from './entities/country.entity';
 import { UpdateResult } from 'typeorm';
+import { Band } from '../bands/entities/band.entity';
+import { Event } from '../events/entities/event.entity';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { buildPaginationParams } from '../common/pagination';
 import { CountriesRepository } from './countries.repository';
@@ -64,7 +70,24 @@ export class CountriesService {
     return this.findOne(id);
   }
 
+  /**
+   * Soft-deletes a country that nothing uses. A country still referenced by
+   * bands or events is refused (409): deleting it would leave them pointing
+   * at a country the API no longer returns. Deactivate it instead, or move
+   * or delete those records first.
+   */
   async remove(id: number): Promise<UpdateResult> {
+    const manager = this.countriesRepository.manager;
+    // Soft-deleted bands and events are not counted
+    const [bands, events] = await Promise.all([
+      manager.count(Band, { where: { country: { id } } }),
+      manager.count(Event, { where: { country: { id } } }),
+    ]);
+    if (bands > 0 || events > 0) {
+      throw new ConflictException(
+        `Country is still used by ${bands} band(s) and ${events} event(s)`,
+      );
+    }
     return idempotentSoftDelete(this.countriesRepository as any, id);
   }
 

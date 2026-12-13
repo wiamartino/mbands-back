@@ -37,24 +37,15 @@ export class User {
   @Column({ length: 255 })
   password: string;
 
-  @ApiHideProperty()
-  @Exclude()
-  @Column({ nullable: true, length: 500 })
-  refreshTokenHash?: string;
-
-  @ApiHideProperty()
-  @Exclude()
-  @Column({ nullable: true })
-  refreshTokenExpiresAt?: Date;
-
   /**
-   * Access tokens issued before this moment are rejected. Set on logout,
-   * password change and deactivation so existing sessions end at once.
+   * Increased on logout, password change and deactivation. Access tokens
+   * carry the value they were issued with and stop working once it moves on,
+   * so existing sessions end at once (exactly, not to the second).
    */
   @ApiHideProperty()
   @Exclude()
-  @Column({ type: 'timestamp', nullable: true })
-  tokensValidAfter?: Date | null;
+  @Column({ type: 'int', default: 0 })
+  sessionVersion: number;
 
   @ApiProperty({
     description: 'Email address',

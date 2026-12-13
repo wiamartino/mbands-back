@@ -45,6 +45,11 @@ Requests without a valid token return 401; requests from a user whose role
 is too low return 403. Role changes and deactivation take effect on the
 user's next request.
 
+Each login is a separate session, so a user can stay logged in on several
+devices (up to 10; logging in on an 11th ends the oldest). A refresh token
+works once: `/v1/auth/refresh` returns a new pair and only rotates that
+device's session.
+
 ## Getting started
 
 ```bash
@@ -142,14 +147,19 @@ Optional:
   global exception filter, JWT access and refresh tokens, rate limiting
   (stricter on login, register and refresh).
 - Credentials: passwords hashed with bcrypt; refresh tokens stored as
-  SHA-256 hashes; password and token hashes never appear in API responses.
-  Logout, password change and deactivation end existing sessions
-  immediately, not when the access token expires.
+  SHA-256 hashes, one per device session; password and token hashes never
+  appear in API responses. Logout, password change and deactivation end
+  existing sessions immediately, not when the access token expires.
 - Authorization: role-based (`viewer` < `editor` < `admin`), checked on
   every request against the current roles in the database.
-- Concurrency: optimistic locking (version columns) on bands, albums and
-  events; updates of a stale version return 409.
-- Soft delete on every resource; deleting twice is safe.
+- Concurrency: optimistic locking on bands, albums and events. Send the
+  `version` you read with a `PATCH`; if the record changed since, the
+  update returns 409 instead of overwriting the other change.
+- Soft delete on every resource; deleting twice is safe. Names of deleted
+  bands and countries can be used again. A country still used by bands or
+  events cannot be deleted (409); deactivate it instead.
+- Consistency: a song can only be on albums of its own band, and a member's
+  `leaveDate` cannot be before their `joinDate` (400).
 - Logging: structured JSON logs (`nestjs-pino`); request bodies are logged
   with passwords and tokens redacted. See
   [docs/LOGGING_INTERCEPTOR.md](docs/LOGGING_INTERCEPTOR.md) and

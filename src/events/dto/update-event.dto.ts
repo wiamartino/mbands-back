@@ -1,4 +1,8 @@
-import { PartialType } from '@nestjs/swagger';
+import { IntersectionType, PartialType } from '@nestjs/swagger';
 import { CreateEventDto } from './create-event.dto';
+import { VersionedUpdateDto } from '../../common/dto/versioned-update.dto';
 
-export class UpdateEventDto extends PartialType(CreateEventDto) {}
+export class UpdateEventDto extends IntersectionType(
+  PartialType(CreateEventDto),
+  VersionedUpdateDto,
+) {}

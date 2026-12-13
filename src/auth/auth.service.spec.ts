@@ -33,6 +33,7 @@ describe('AuthService', () => {
     firstName: 'Test',
     lastName: 'User',
     isActive: true,
+    sessionVersion: 2,
     createdAt: new Date(),
     roles: [],
     lastLoginAt: null,
@@ -45,9 +46,10 @@ describe('AuthService', () => {
     findByEmail: jest.fn(),
     create: jest.fn(),
     findById: jest.fn(),
-    updateRefreshToken: jest.fn(),
-    updateLastLogin: jest.fn(),
-    updateRefreshTokenAndLastLogin: jest.fn(),
+    startSession: jest.fn(),
+    findSessionByTokenHash: jest.fn(),
+    rotateSession: jest.fn(),
+    deleteSession: jest.fn(),
     findRoles: jest.fn(),
     endSessions: jest.fn(),
     updatePassword: jest.fn(),
@@ -163,10 +165,6 @@ describe('AuthService', () => {
       mockJwtService.decode.mockReturnValue({
         exp: Math.floor(Date.now() / 1000) + 3600,
       });
-      mockUsersService.updateRefreshTokenAndLastLogin.mockResolvedValue(
-        undefined,
-      );
-
       const result = await service.login(mockUser);
 
       expect(jwtService.sign).toHaveBeenNthCalledWith(
@@ -175,18 +173,24 @@ describe('AuthService', () => {
           sub: mockUser.userId,
           username: mockUser.username,
           email: mockUser.email,
+          sv: 2,
           type: 'access',
         },
         expect.any(Object),
       );
       expect(jwtService.sign).toHaveBeenNthCalledWith(
         2,
-        expect.objectContaining({ sub: mockUser.userId, type: 'refresh' }),
+        expect.objectContaining({
+          sub: mockUser.userId,
+          sv: 2,
+          type: 'refresh',
+          jti: expect.any(String),
+        }),
         expect.any(Object),
       );
       expect(jwtService.sign).toHaveBeenCalledTimes(2);
       expect(jwtService.decode).toHaveBeenCalledWith('refresh-token');
-      expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalledWith(
+      expect(usersService.startSession).toHaveBeenCalledWith(
         mockUser.userId,
         refreshHash,
         expect.any(Date),
@@ -221,9 +225,6 @@ describe('AuthService', () => {
       const viewerRole = { id: 1, name: 'viewer' };
       mockUsersService.findRoles.mockResolvedValue([viewerRole]);
       mockUsersService.create.mockResolvedValue(mockUser);
-      mockUsersService.updateRefreshTokenAndLastLogin.mockResolvedValue(
-        undefined,
-      );
       mockedBcrypt.hash.mockResolvedValueOnce('hashedPassword' as never);
       mockJwtService.sign
         .mockReturnValueOnce('access-token')
@@ -245,7 +246,7 @@ describe('AuthService', () => {
         roles: [viewerRole],
       });
       expect(mockUsersService.findRoles).toHaveBeenCalledWith(['viewer']);
-      expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalledWith(
+      expect(usersService.startSession).toHaveBeenCalledWith(
         mockUser.userId,
         refreshHash,
         expect.any(Date),
@@ -280,54 +281,104 @@ describe('AuthService', () => {
   });
 
   describe('refreshTokens', () => {
-    const storedUser = {
-      ...mockUser,
-      refreshTokenHash: refreshHash,
-      refreshTokenExpiresAt: new Date(Date.now() + 60_000),
-    };
+    const session = (overrides: Record<string, unknown> = {}) => ({
+      id: 9,
+      userId: 1,
+      tokenHash: refreshHash,
+      expiresAt: new Date(Date.now() + 60_000),
+      user: mockUser,
+      ...overrides,
+    });
 
-    it('should accept the exact stored refresh token', async () => {
-      mockJwtService.verify.mockReturnValue({ sub: 1 });
-      mockUsersService.findById.mockResolvedValue(storedUser);
+    beforeEach(() => {
+      mockJwtService.verify.mockReturnValue({ sub: 1, type: 'refresh' });
       mockJwtService.sign
         .mockReturnValueOnce('new-access')
         .mockReturnValueOnce('new-refresh');
       mockJwtService.decode.mockReturnValue({
         exp: Math.floor(Date.now() / 1000) + 3600,
       });
+      mockUsersService.rotateSession.mockResolvedValue(true);
+    });
+
+    it('rotates only the session the token belongs to', async () => {
+      mockUsersService.findSessionByTokenHash.mockResolvedValue(session());
 
       const result = await service.refreshTokens('refresh-token');
 
-      expect(result.access_token).toBe('new-access');
-      expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalledWith(
-        1,
+      expect(usersService.findSessionByTokenHash).toHaveBeenCalledWith(
+        refreshHash,
+      );
+      expect(usersService.rotateSession).toHaveBeenCalledWith(
+        9,
+        refreshHash,
         sha256('new-refresh'),
         expect.any(Date),
       );
+      expect(usersService.startSession).not.toHaveBeenCalled();
+      expect(result.access_token).toBe('new-access');
+      expect(result.refresh_token).toBe('new-refresh');
     });
 
-    it('should reject an access token used as a refresh token', async () => {
+    it('accepts a refresh token issued before the type claim', async () => {
+      mockJwtService.verify.mockReturnValue({ sub: 1 });
+      mockUsersService.findSessionByTokenHash.mockResolvedValue(session());
+
+      await expect(service.refreshTokens('refresh-token')).resolves.toEqual(
+        expect.objectContaining({ access_token: 'new-access' }),
+      );
+    });
+
+    it('rejects an access token used as a refresh token', async () => {
       mockJwtService.verify.mockReturnValue({ sub: 1, type: 'access' });
-      mockUsersService.findById.mockResolvedValue(storedUser);
+      mockUsersService.findSessionByTokenHash.mockResolvedValue(session());
 
       await expect(service.refreshTokens('refresh-token')).rejects.toThrow(
         UnauthorizedException,
       );
-      expect(
-        usersService.updateRefreshTokenAndLastLogin,
-      ).not.toHaveBeenCalled();
+      expect(usersService.rotateSession).not.toHaveBeenCalled();
     });
 
-    it('should reject a different token sharing a long common prefix', async () => {
-      // bcrypt would accept this (72-byte truncation); SHA-256 must not
-      const prefix = 'x'.repeat(100);
-      mockJwtService.verify.mockReturnValue({ sub: 1 });
-      mockUsersService.findById.mockResolvedValue({
-        ...storedUser,
-        refreshTokenHash: sha256(prefix + 'old'),
-      });
+    it('rejects a token with no session (logged out or unknown)', async () => {
+      mockUsersService.findSessionByTokenHash.mockResolvedValue(null);
+      await expect(service.refreshTokens('refresh-token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
 
-      await expect(service.refreshTokens(prefix + 'new')).rejects.toThrow(
+    it('rejects a session that belongs to another user', async () => {
+      mockJwtService.verify.mockReturnValue({ sub: 99, type: 'refresh' });
+      mockUsersService.findSessionByTokenHash.mockResolvedValue(session());
+      await expect(service.refreshTokens('refresh-token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(usersService.rotateSession).not.toHaveBeenCalled();
+    });
+
+    it('rejects and deletes an expired session', async () => {
+      mockUsersService.findSessionByTokenHash.mockResolvedValue(
+        session({ expiresAt: new Date(Date.now() - 1000) }),
+      );
+      await expect(service.refreshTokens('refresh-token')).rejects.toThrow(
+        'Refresh token expired',
+      );
+      expect(usersService.deleteSession).toHaveBeenCalledWith(9);
+    });
+
+    it('rejects a deactivated user', async () => {
+      mockUsersService.findSessionByTokenHash.mockResolvedValue(
+        session({ user: { ...mockUser, isActive: false } }),
+      );
+      await expect(service.refreshTokens('refresh-token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(usersService.rotateSession).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token that a concurrent request already used', async () => {
+      mockUsersService.findSessionByTokenHash.mockResolvedValue(session());
+      mockUsersService.rotateSession.mockResolvedValue(false);
+      await expect(service.refreshTokens('refresh-token')).rejects.toThrow(
         UnauthorizedException,
       );
     });
@@ -378,6 +429,22 @@ describe('AuthService', () => {
       });
     });
 
+    it('issues the new tokens with the moved-on sessionVersion', async () => {
+      mockedBcrypt.compare.mockResolvedValue(true as never);
+      mockedBcrypt.hash.mockResolvedValue('new-hash' as never);
+      mockUsersService.findById
+        .mockResolvedValueOnce(mockUser)
+        .mockResolvedValueOnce({ ...mockUser, sessionVersion: 3 });
+
+      await service.changePassword(1, dto);
+
+      expect(jwtService.sign).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ sv: 3, type: 'access' }),
+        expect.any(Object),
+      );
+    });
+
     it('stores the new hash, ends sessions and returns new tokens', async () => {
       mockedBcrypt.compare.mockResolvedValue(true as never);
       mockedBcrypt.hash.mockResolvedValue('new-hash' as never);
@@ -393,7 +460,7 @@ describe('AuthService', () => {
         'new-hash',
       );
       expect(result.access_token).toBe('new-access');
-      expect(usersService.updateRefreshTokenAndLastLogin).toHaveBeenCalledWith(
+      expect(usersService.startSession).toHaveBeenCalledWith(
         1,
         sha256('new-refresh'),
         expect.any(Date),
@@ -419,21 +486,6 @@ describe('AuthService', () => {
         }),
       ).rejects.toThrow(BadRequestException);
       expect(mockUsersService.updatePassword).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('refreshTokens for a deactivated user', () => {
-    it('is rejected', async () => {
-      mockJwtService.verify.mockReturnValue({ sub: 1 });
-      mockUsersService.findById.mockResolvedValue({
-        ...mockUser,
-        isActive: false,
-        refreshTokenHash: refreshHash,
-      });
-
-      await expect(service.refreshTokens('refresh-token')).rejects.toThrow(
-        UnauthorizedException,
-      );
     });
   });
 });

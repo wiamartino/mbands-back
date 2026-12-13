@@ -39,19 +39,12 @@ describe('UsersController', () => {
       username,
       email: `${username}@example.com`,
       password: '$2b$10$hash',
-      refreshTokenHash: 'abc',
-      refreshTokenExpiresAt: new Date(),
-      tokensValidAfter: new Date(),
+      sessionVersion: 4,
       roles: [],
     }) as unknown as User;
 
   const expectNoSecrets = (result: object) => {
-    for (const key of [
-      'password',
-      'refreshTokenHash',
-      'refreshTokenExpiresAt',
-      'tokensValidAfter',
-    ]) {
+    for (const key of ['password', 'sessionVersion']) {
       expect(result).not.toHaveProperty(key);
     }
   };

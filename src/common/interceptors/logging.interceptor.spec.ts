@@ -1,7 +1,10 @@
 import { ExecutionContext, CallHandler, Logger } from '@nestjs/common';
 import { LoggingInterceptor } from './logging.interceptor';
 import { of, throwError } from 'rxjs';
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 
 describe('LoggingInterceptor', () => {
   let interceptor: LoggingInterceptor;
@@ -263,32 +266,52 @@ describe('LoggingInterceptor', () => {
       });
     });
 
-    it('should handle request errors gracefully', (done) => {
+    it('should log client errors as warnings, not errors', (done) => {
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn');
       const errorSpy = jest.spyOn(Logger.prototype, 'error');
-      const error = new BadRequestException('Test error');
       mockCallHandler.handle = jest
         .fn()
-        .mockReturnValue(throwError(() => error));
+        .mockReturnValue(
+          throwError(() => new BadRequestException('Validation failed')),
+        );
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe({
         error: () => {
-          expect(errorSpy).toHaveBeenCalled();
+          expect(errorSpy).not.toHaveBeenCalled();
+          expect(warnSpy.mock.calls[0][0]).toContain('400');
+          expect(warnSpy.mock.calls[0][1]).toContain('Validation failed');
           done();
         },
       });
     });
 
-    it('should include error message in error log', (done) => {
+    it('should log server errors as errors', (done) => {
       const errorSpy = jest.spyOn(Logger.prototype, 'error');
-      const error = new BadRequestException('Validation failed');
       mockCallHandler.handle = jest
         .fn()
-        .mockReturnValue(throwError(() => error));
+        .mockReturnValue(
+          throwError(() => new InternalServerErrorException('boom')),
+        );
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe({
         error: () => {
-          const call = errorSpy.mock.calls[0];
-          expect(call[0]).toContain('[ERROR]');
+          expect(errorSpy.mock.calls[0][0]).toContain('500');
+          expect(errorSpy.mock.calls[0][0]).toContain('[ERROR]');
+          done();
+        },
+      });
+    });
+
+    it('should log errors without a status (e.g. database) as errors', (done) => {
+      const errorSpy = jest.spyOn(Logger.prototype, 'error');
+      mockCallHandler.handle = jest
+        .fn()
+        .mockReturnValue(throwError(() => new Error('connection lost')));
+
+      interceptor.intercept(mockContext, mockCallHandler).subscribe({
+        error: (err) => {
+          expect(err.message).toBe('connection lost');
+          expect(errorSpy.mock.calls[0][0]).toContain('[ERROR]');
           done();
         },
       });

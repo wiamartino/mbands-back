@@ -51,7 +51,7 @@ export class BandsService {
   }
 
   async update(id: number, updateBandDto: UpdateBandDto): Promise<Band> {
-    const { countryId, ...fields } = updateBandDto;
+    const { countryId, version, ...fields } = updateBandDto;
     const changes: Record<string, unknown> = definedOnly(fields);
     if (countryId !== undefined) {
       changes.country = await this.findCountryOrFail(countryId);
@@ -62,6 +62,7 @@ export class BandsService {
       id,
       changes,
       'Band',
+      version,
     );
     return this.findOne(id);
   }

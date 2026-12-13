@@ -7,9 +7,9 @@ import {
   IsNotEmpty,
   Length,
   Min,
-  Max,
   IsPositive,
 } from 'class-validator';
+import { MaxCurrentYear } from '../../common/validators/max-current-year.validator';
 
 export class CreateBandDto {
   @IsString()
@@ -24,7 +24,7 @@ export class CreateBandDto {
 
   @IsInt()
   @Min(1900)
-  @Max(new Date().getFullYear())
+  @MaxCurrentYear()
   readonly yearFormed: number;
 
   @IsInt()

@@ -10,6 +10,7 @@ import {
   Index,
   VersionColumn,
 } from 'typeorm';
+import { decimalTransformer } from '../../common/transformers/decimal.transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { Band } from '../../bands/entities/band.entity';
 import { Country } from '../../countries/entities/country.entity';
@@ -86,7 +87,13 @@ export class Event {
     example: 89.5,
     required: false,
   })
-  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    nullable: true,
+    transformer: decimalTransformer,
+  })
   ticketPrice: number;
 
   @ApiProperty({
