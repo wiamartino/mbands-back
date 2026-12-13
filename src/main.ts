@@ -9,6 +9,7 @@ import { AppModule } from './app.module';
 import helmet from 'helmet';
 import * as compression from 'compression';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { DatabaseExceptionFilter } from './common/filters/database-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { Logger as PinoLogger } from 'nestjs-pino';
 import * as fs from 'fs';
@@ -64,7 +65,11 @@ async function bootstrap() {
   );
 
   // Global exception filter
-  app.useGlobalFilters(new HttpExceptionFilter());
+  // Database errors (e.g. duplicate names) map to 4xx instead of a bare 500
+  app.useGlobalFilters(
+    new DatabaseExceptionFilter(),
+    new HttpExceptionFilter(),
+  );
 
   // Global validation pipe
   app.useGlobalPipes(

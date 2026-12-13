@@ -32,6 +32,12 @@ function hashRefreshToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/**
+ * Marks what a token is for. Access and refresh tokens may share a secret,
+ * so without this a refresh token would also pass as an access token.
+ */
+export type TokenType = 'access' | 'refresh';
+
 function refreshTokenMatches(token: string, storedHash: string): boolean {
   const actual = Buffer.from(hashRefreshToken(token), 'hex');
   const expected = Buffer.from(storedHash, 'hex');
@@ -96,6 +102,11 @@ export class AuthService {
 
   async refreshTokens(refreshToken: string): Promise<AuthResponseDto> {
     const refreshPayload = this.verifyRefreshToken(refreshToken);
+    // Tokens issued before the type claim have none; those are still
+    // accepted here because the stored-hash check below binds them anyway
+    if (refreshPayload.type === 'access') {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
     const user = await this.userService.findById(refreshPayload.sub);
 
     if (!user?.refreshTokenHash || !user.isActive) {
@@ -221,11 +232,14 @@ export class AuthService {
     refreshToken: string;
     refreshExpiresAt: Date | null;
   } {
-    const accessToken = this.jwtService.sign(payload, {
-      secret: this.configService.get<string>('JWT_SECRET'),
-      expiresIn: (this.configService.get<string>('JWT_ACCESS_EXPIRES_IN') ||
-        '15m') as any,
-    });
+    const accessToken = this.jwtService.sign(
+      { ...payload, type: 'access' satisfies TokenType },
+      {
+        secret: this.configService.get<string>('JWT_SECRET'),
+        expiresIn: (this.configService.get<string>('JWT_ACCESS_EXPIRES_IN') ||
+          '15m') as any,
+      },
+    );
 
     const refreshSecret =
       this.configService.get<string>('JWT_REFRESH_SECRET') ||
@@ -233,10 +247,13 @@ export class AuthService {
     const refreshExpiresIn =
       this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') || '7d';
 
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: refreshSecret,
-      expiresIn: refreshExpiresIn as any,
-    });
+    const refreshToken = this.jwtService.sign(
+      { ...payload, type: 'refresh' satisfies TokenType },
+      {
+        secret: refreshSecret,
+        expiresIn: refreshExpiresIn as any,
+      },
+    );
 
     const decoded = this.jwtService.decode(refreshToken) as { exp?: number };
     const refreshExpiresAt = decoded?.exp ? new Date(decoded.exp * 1000) : null;

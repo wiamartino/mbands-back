@@ -4,12 +4,14 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service';
 import { AuthUser } from './current-user.decorator';
+import type { TokenType } from './auth.service';
 
 interface JwtPayload {
   sub: number;
   username: string;
   email: string;
   iat?: number;
+  type?: TokenType;
 }
 
 @Injectable()
@@ -26,6 +28,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: JwtPayload): Promise<AuthUser> {
+    // Refresh tokens (and tokens issued before the type claim) are not
+    // access tokens, even when both are signed with the same secret
+    if (payload.type !== 'access') {
+      throw new UnauthorizedException('Invalid token type');
+    }
+
     // Loaded on every request so role changes and deactivation apply at once
     const user = await this.usersService.findById(payload.sub);
 

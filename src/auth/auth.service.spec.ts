@@ -175,7 +175,13 @@ describe('AuthService', () => {
           sub: mockUser.userId,
           username: mockUser.username,
           email: mockUser.email,
+          type: 'access',
         },
+        expect.any(Object),
+      );
+      expect(jwtService.sign).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ sub: mockUser.userId, type: 'refresh' }),
         expect.any(Object),
       );
       expect(jwtService.sign).toHaveBeenCalledTimes(2);
@@ -298,6 +304,18 @@ describe('AuthService', () => {
         sha256('new-refresh'),
         expect.any(Date),
       );
+    });
+
+    it('should reject an access token used as a refresh token', async () => {
+      mockJwtService.verify.mockReturnValue({ sub: 1, type: 'access' });
+      mockUsersService.findById.mockResolvedValue(storedUser);
+
+      await expect(service.refreshTokens('refresh-token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(
+        usersService.updateRefreshTokenAndLastLogin,
+      ).not.toHaveBeenCalled();
     });
 
     it('should reject a different token sharing a long common prefix', async () => {

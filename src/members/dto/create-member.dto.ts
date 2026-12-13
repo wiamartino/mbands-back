@@ -33,7 +33,7 @@ export class CreateMemberDto {
 
   @IsBoolean()
   @IsOptional()
-  readonly isActive?: boolean = true;
+  readonly isActive?: boolean;
 
   @IsString()
   @IsOptional()

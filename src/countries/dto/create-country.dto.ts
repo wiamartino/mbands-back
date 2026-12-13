@@ -46,5 +46,5 @@ export class CreateCountryDto {
 
   @IsBoolean()
   @IsOptional()
-  readonly isActive?: boolean = true;
+  readonly isActive?: boolean;
 }
