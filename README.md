@@ -129,16 +129,28 @@ Optional:
 - `THROTTLE_TTL` / `THROTTLE_LIMIT`: global rate limit (default 100 requests per 60 s)
 - `BCRYPT_ROUNDS` (default `10`)
 - `HTTPS_ENABLED`, `SSL_CERT_PATH`, `SSL_KEY_PATH`
+- `TRUST_PROXY`: set only when running behind a reverse proxy (see Production)
 - `DB_*` pool, retry and SSL settings
 
 [.env.example](.env.example) lists every option with comments.
 
 ## Production
 
-- `NODE_ENV=production` refuses to start unless `HTTPS_ENABLED=true` and the
-  certificate and key files exist. Mount real certificates into the
-  container at `/app/certs`; certificates are never committed or built into
-  the image.
+- HTTPS is required in production, in one of two ways:
+  - **The app serves it:** `HTTPS_ENABLED=true` with the certificate and key
+    files present. Mount real certificates into the container at
+    `/app/certs`; certificates are never committed or built into the image.
+  - **A reverse proxy serves it** (nginx, a load balancer, a platform
+    ingress): leave `HTTPS_ENABLED=false` and set `TRUST_PROXY` to the
+    proxy, as a hop count (`1`) or addresses/subnets (`loopback`,
+    `10.0.0.0/8`). Requests the proxy didn't receive over HTTPS get a 403,
+    except `/v1/health`. Avoid `TRUST_PROXY=true`: it trusts any
+    `X-Forwarded-For` a client sends.
+
+  Without either, `NODE_ENV=production` refuses to start.
+- `TRUST_PROXY` also makes the rate limits and request logs use the real
+  client address. Without it, behind a proxy every client shares the
+  proxy's address, and so one login limit.
 - The Docker image is multi-stage: it contains only compiled code and
   production dependencies, runs as a non-root user, applies migrations
   before starting, and has a health check on `/v1/health`.

@@ -20,6 +20,7 @@ export interface RequestLog {
 }
 
 export interface ResponseLog {
+  ip?: string;
   statusCode: number;
   duration: number;
   message?: string;
@@ -53,10 +54,12 @@ export class LoggingInterceptor implements NestInterceptor {
       requestLog.body = this.sanitizeBody(request.body);
     }
 
-    this.logger.debug(
-      `→ ${requestLog.method} ${requestLog.url}`,
-      JSON.stringify(requestLog),
-    );
+    // Details go in the log object: a second string argument would be
+    // taken as the context (or dropped) by the pino logger
+    this.logger.debug({
+      msg: `→ ${requestLog.method} ${requestLog.url}`,
+      ...requestLog,
+    });
 
     return next.handle().pipe(
       tap(() => {
@@ -66,16 +69,17 @@ export class LoggingInterceptor implements NestInterceptor {
         const responseLog: ResponseLog = {
           statusCode,
           duration,
+          ip: requestLog.ip,
         };
 
         const logMessage = `← ${requestLog.method} ${requestLog.url} ${statusCode} (+${duration}ms)`;
 
         switch (true) {
           case statusCode >= 500:
-            this.logger.error(logMessage, JSON.stringify(responseLog));
+            this.logger.error({ msg: logMessage, ...responseLog });
             break;
           case statusCode >= 400:
-            this.logger.warn(logMessage, JSON.stringify(responseLog));
+            this.logger.warn({ msg: logMessage, ...responseLog });
             break;
           case statusCode >= 300:
             this.logger.log(logMessage);
@@ -97,6 +101,7 @@ export class LoggingInterceptor implements NestInterceptor {
         const errorLog = {
           statusCode,
           duration,
+          ip: requestLog.ip,
           error: error?.message,
           message: error?.response?.message || error?.message,
         };
@@ -104,9 +109,13 @@ export class LoggingInterceptor implements NestInterceptor {
         const logMessage = `← ${requestLog.method} ${requestLog.url} ${statusCode ?? 'error'} (+${duration}ms)`;
         if (statusCode !== undefined && statusCode < 500) {
           // Client errors (validation, auth, conflicts) are not server faults
-          this.logger.warn(logMessage, JSON.stringify(errorLog));
+          this.logger.warn({ msg: logMessage, ...errorLog });
         } else {
-          this.logger.error(`${logMessage} [ERROR]`, JSON.stringify(errorLog));
+          this.logger.error({
+            msg: `${logMessage} [ERROR]`,
+            ...errorLog,
+            stack: error?.stack,
+          });
         }
 
         throw error;
@@ -115,19 +124,14 @@ export class LoggingInterceptor implements NestInterceptor {
   }
 
   /**
-   * Extract client IP from request headers
-   * Handles proxies and load balancers
+   * Client IP as Express resolved it
+   * (honours TRUST_PROXY)
    */
   private getClientIp(request: Request): string {
-    const forwarded = request.headers['x-forwarded-for'];
-    if (typeof forwarded === 'string') {
-      return forwarded.split(',')[0].trim();
-    }
-    return (
-      request.socket.remoteAddress ||
-      request.connection.remoteAddress ||
-      'unknown'
-    );
+    // Express sets request.ip from X-Forwarded-For only when TRUST_PROXY
+    // trusts the proxy; reading the header directly would let any client
+    // put any address in the logs
+    return request.ip || request.socket?.remoteAddress || 'unknown';
   }
 
   /**

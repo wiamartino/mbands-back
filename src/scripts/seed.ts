@@ -347,6 +347,9 @@ async function seed() {
     process.env.SEED_PASSWORD || randomBytes(12).toString('base64url');
   const hashedPassword = await bcrypt.hash(seedPassword, 10);
 
+  // Usernames of users this run creates; existing users keep their password
+  const createdUsers: string[] = [];
+
   let adminUser = await userRepo.findOne({ where: { username: 'admin' } });
   if (!adminUser) {
     adminUser = userRepo.create({
@@ -359,6 +362,7 @@ async function seed() {
       roles: [adminRole],
     });
     await userRepo.save(adminUser);
+    createdUsers.push('admin');
   }
 
   let regularUser = await userRepo.findOne({ where: { username: 'john_doe' } });
@@ -373,19 +377,47 @@ async function seed() {
       roles: [editorRole],
     });
     await userRepo.save(regularUser);
+    createdUsers.push('john_doe');
   }
 
-  console.log('Database seeded successfully with enhanced data!');
-  console.log('Created:');
-  console.log('- 3 Roles (admin, editor, viewer)');
-  console.log('- 2 Bands (Metallica, Pink Floyd)');
-  console.log('- 3 Members');
-  console.log('- 2 Albums');
-  console.log('- 2 Songs');
-  console.log('- 1 Event');
-  console.log('- 2 Users: admin (admin), john_doe (editor)');
-  if (!process.env.SEED_PASSWORD) {
-    console.log(`  Password for new seeded users: ${seedPassword}`);
+  // Counted from the database, so the summary stays right when the data
+  // above changes or the seed runs again
+  const [
+    nRoles,
+    nCountries,
+    nBands,
+    nMembers,
+    nAlbums,
+    nSongs,
+    nEvents,
+    nUsers,
+  ] = await Promise.all([
+    roleRepo.count(),
+    countryRepo.count(),
+    bandRepo.count(),
+    memberRepo.count(),
+    albumRepo.count(),
+    songRepo.count(),
+    eventRepo.count(),
+    userRepo.count(),
+  ]);
+  console.log('Database seeded. The database now holds:');
+  console.log(
+    `- ${nRoles} roles, ${nCountries} countries, ${nBands} bands, ${nMembers} members`,
+  );
+  console.log(
+    `- ${nAlbums} albums, ${nSongs} songs, ${nEvents} events, ${nUsers} users`,
+  );
+  console.log('Seed users: admin (admin role), john_doe (editor role)');
+
+  if (createdUsers.length === 0) {
+    console.log('  Seed users already existed; their passwords are unchanged.');
+  } else if (process.env.SEED_PASSWORD) {
+    console.log(`  Created ${createdUsers.join(', ')} with SEED_PASSWORD.`);
+  } else {
+    console.log(
+      `  Created ${createdUsers.join(', ')} with password: ${seedPassword}`,
+    );
   }
 
   await app.close();

@@ -13,6 +13,8 @@ import { DatabaseExceptionFilter } from './common/filters/database-exception.fil
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { Logger as PinoLogger } from 'nestjs-pino';
 import * as fs from 'fs';
+import { NextFunction, Request, Response } from 'express';
+import { parseTrustProxy } from './common/trust-proxy';
 
 async function bootstrap() {
   let app;
@@ -20,6 +22,9 @@ async function bootstrap() {
   // Setup HTTPS if enabled
   const httpsEnabled = process.env.HTTPS_ENABLED === 'true';
   const isProduction = process.env.NODE_ENV === 'production';
+  const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+  // In production, HTTPS is either served here or ended at a trusted proxy
+  const httpsAtProxy = isProduction && !httpsEnabled;
 
   if (httpsEnabled) {
     const certPath = process.env.SSL_CERT_PATH || './certs/certificate.pem';
@@ -43,10 +48,31 @@ async function bootstrap() {
       app = await NestFactory.create(AppModule, { bufferLogs: true });
     }
   } else {
-    if (isProduction) {
-      throw new Error('HTTPS_ENABLED must be true in production environment');
+    if (isProduction && trustProxy === undefined) {
+      throw new Error(
+        'In production, set HTTPS_ENABLED=true, or run behind a reverse proxy that serves HTTPS and set TRUST_PROXY',
+      );
     }
     app = await NestFactory.create(AppModule, { bufferLogs: true });
+  }
+
+  if (trustProxy !== undefined) {
+    // Client address (rate limiting, logs) and protocol come from the
+    // proxy's X-Forwarded-* headers instead of the connection
+    app.set('trust proxy', trustProxy);
+  }
+  if (httpsAtProxy) {
+    // The proxy must have received the request over HTTPS. The health
+    // check is exempt: Docker's HEALTHCHECK calls the app directly
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.secure || req.path === '/v1/health') {
+        return next();
+      }
+      res.status(403).json({
+        statusCode: 403,
+        message: 'HTTPS required',
+      });
+    });
   }
   // Structured JSON logs (nestjs-pino); buffered startup logs are flushed here
   app.useLogger(app.get(PinoLogger));
@@ -122,6 +148,12 @@ async function bootstrap() {
   const port = Number(process.env.PORT) || 3000;
   await app.listen(port);
   const protocol = httpsEnabled ? 'https' : 'http';
+  if (httpsAtProxy) {
+    Logger.log(
+      `HTTPS is served by the proxy (TRUST_PROXY=${String(trustProxy)}); plain HTTP requests are refused`,
+      'Bootstrap',
+    );
+  }
   Logger.log(`Listening on ${protocol}://localhost:${port}/v1`, 'Bootstrap');
   if (process.env.NODE_ENV !== 'production') {
     Logger.log(`Swagger: ${protocol}://localhost:${port}/api`, 'Bootstrap');
