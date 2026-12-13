@@ -9,7 +9,9 @@ import {
   IsEnum,
   IsBoolean,
   IsUrl,
-  IsDecimal,
+  IsNumber,
+  Min,
+  Max,
 } from 'class-validator';
 
 export class CreateEventDto {
@@ -31,7 +33,7 @@ export class CreateEventDto {
 
   @IsEnum(['Concert', 'Festival', 'Tour', 'Recording', 'Interview', 'Other'])
   @IsOptional()
-  readonly eventType?: string = 'Concert';
+  readonly eventType?: string;
 
   @IsString()
   @IsOptional()
@@ -48,7 +50,9 @@ export class CreateEventDto {
   @IsPositive()
   readonly countryId?: number;
 
-  @IsDecimal({ decimal_digits: '0,2' })
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(99999999.99) // fits the numeric(10,2) column
   @IsOptional()
   readonly ticketPrice?: number;
 
@@ -59,5 +63,5 @@ export class CreateEventDto {
 
   @IsBoolean()
   @IsOptional()
-  readonly isActive?: boolean = true;
+  readonly isActive?: boolean;
 }

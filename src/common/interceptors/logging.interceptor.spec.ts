@@ -182,6 +182,34 @@ describe('LoggingInterceptor', () => {
       });
     });
 
+    it('should redact password-change and nested credential fields', (done) => {
+      const debugSpy = jest.spyOn(Logger.prototype, 'debug');
+      mockRequest.method = 'PATCH';
+      mockRequest.body = {
+        currentPassword: 'old-secret',
+        newPassword: 'new-secret',
+        profile: { name: 'john', apiKey: 'k' },
+        items: [{ refreshToken: 'r', title: 'ok' }],
+      };
+
+      interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
+        const logData = JSON.parse(debugSpy.mock.calls[0][1]);
+        expect(logData.body.currentPassword).toBe('***REDACTED***');
+        expect(logData.body.newPassword).toBe('***REDACTED***');
+        expect(logData.body.profile).toEqual({
+          name: 'john',
+          apiKey: '***REDACTED***',
+        });
+        expect(logData.body.items).toEqual([
+          { refreshToken: '***REDACTED***', title: 'ok' },
+        ]);
+        expect(debugSpy.mock.calls[0][1]).not.toContain('secret');
+        // the request body itself must not be modified
+        expect(mockRequest.body.newPassword).toBe('new-secret');
+        done();
+      });
+    });
+
     it('should not log body for GET requests', (done) => {
       const debugSpy = jest.spyOn(Logger.prototype, 'debug');
       mockRequest.method = 'GET';

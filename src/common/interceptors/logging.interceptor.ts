@@ -129,28 +129,46 @@ export class LoggingInterceptor implements NestInterceptor {
   }
 
   /**
-   * Remove sensitive fields from request body
+   * Remove sensitive fields from request body. A key is sensitive when its
+   * lower-cased name contains any marker, so currentPassword, newPassword,
+   * refresh_token and the like are all caught, at any depth.
    */
   private sanitizeBody(body: any): Record<string, any> {
-    const sensitiveFields = [
-      'password',
-      'token',
-      'secret',
-      'apiKey',
-      'access_token',
-      'refresh_token',
-      'creditCard',
-      'ssn',
-    ];
+    return LoggingInterceptor.redact(body) as Record<string, any>;
+  }
 
-    const sanitized = { ...body };
+  private static readonly SENSITIVE_KEY_MARKERS = [
+    'password',
+    'token',
+    'secret',
+    'apikey',
+    'api_key',
+    'authorization',
+    'creditcard',
+    'ssn',
+  ];
 
-    for (const field of sensitiveFields) {
-      if (field in sanitized) {
-        sanitized[field] = '***REDACTED***';
-      }
+  private static isSensitiveKey(key: string): boolean {
+    const lower = key.toLowerCase();
+    return LoggingInterceptor.SENSITIVE_KEY_MARKERS.some((marker) =>
+      lower.includes(marker),
+    );
+  }
+
+  private static redact(value: unknown, depth = 0): unknown {
+    // Bodies are small; the depth cap only guards against pathological input
+    if (depth > 10 || value === null || typeof value !== 'object') {
+      return value;
     }
-
-    return sanitized;
+    if (Array.isArray(value)) {
+      return value.map((item) => LoggingInterceptor.redact(item, depth + 1));
+    }
+    const result: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      result[key] = LoggingInterceptor.isSensitiveKey(key)
+        ? '***REDACTED***'
+        : LoggingInterceptor.redact(item, depth + 1);
+    }
+    return result;
   }
 }

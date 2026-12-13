@@ -33,7 +33,7 @@ export class CreateBandDto {
 
   @IsBoolean()
   @IsOptional()
-  readonly active?: boolean = true;
+  readonly active?: boolean;
 
   @IsUrl()
   @IsOptional()

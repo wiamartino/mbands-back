@@ -23,6 +23,7 @@ describe('JwtStrategy', () => {
     username: 'testuser',
     email: 'test@example.com',
     iat: Math.floor(Date.now() / 1000),
+    type: 'access' as const,
     ...overrides,
   });
 
@@ -62,6 +63,21 @@ describe('JwtStrategy', () => {
       email: 'test@example.com',
       roles: ['editor'],
     });
+  });
+
+  it('rejects a refresh token used as an access token', async () => {
+    usersService.findById.mockResolvedValue(activeUser());
+    await expect(
+      strategy.validate(payload({ type: 'refresh' })),
+    ).rejects.toThrow('Invalid token type');
+    expect(usersService.findById).not.toHaveBeenCalled();
+  });
+
+  it('rejects a token without a type claim', async () => {
+    usersService.findById.mockResolvedValue(activeUser());
+    await expect(
+      strategy.validate(payload({ type: undefined })),
+    ).rejects.toThrow('Invalid token type');
   });
 
   it('rejects an unknown user', async () => {
