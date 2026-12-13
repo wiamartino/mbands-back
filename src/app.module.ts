@@ -1,3 +1,4 @@
+import { join } from 'path';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -89,7 +90,12 @@ import { envNumber } from './common/env';
             Event,
             Country,
           ],
-          synchronize: isTest, // Enable auto-sync for tests, disable for dev/prod
+          // Tests build their schema with the real migrations, so they run
+          // against what production has (e.g. case-insensitive name indexes,
+          // which synchronize can't create)
+          synchronize: false,
+          migrationsRun: isTest,
+          migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
           logging: !isProduction && !isTest,
           // Log only errors in production
           logger: isProduction ? 'advanced-console' : 'advanced-console',

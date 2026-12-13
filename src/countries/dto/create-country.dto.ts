@@ -7,13 +7,16 @@ import {
   Length,
   Matches,
 } from 'class-validator';
+import { Trim } from '../../common/transformers/trim';
 
 export class CreateCountryDto {
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(1, 100)
   readonly name: string;
 
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(3, 3)
@@ -22,6 +25,7 @@ export class CreateCountryDto {
   })
   readonly code: string;
 
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(2, 2)
@@ -34,11 +38,13 @@ export class CreateCountryDto {
   @IsOptional()
   readonly numericCode?: number;
 
+  @Trim()
   @IsString()
   @IsOptional()
   @Length(1, 100)
   readonly region?: string;
 
+  @Trim()
   @IsString()
   @IsOptional()
   @Length(1, 100)

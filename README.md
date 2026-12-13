@@ -46,7 +46,14 @@ is too low return 403. Role changes and deactivation take effect on the
 user's next request.
 
 Usernames and emails are case-insensitive: `Alice` and `alice` are the same
-account. They are stored in lower case.
+account. They are stored in lower case. New usernames may contain only
+letters, digits, `.`, `_` and `-`. Passwords are 8 to 72 bytes: bcrypt
+ignores anything after byte 72, so longer ones are refused rather than
+silently shortened.
+
+Text fields are trimmed, and a required one that is blank after trimming
+is rejected. Band and country names are unique regardless of case, among
+records that aren't deleted.
 
 Each login is a separate session, so a user can stay logged in on several
 devices (up to 10; logging in on an 11th ends the oldest). A refresh token
@@ -181,7 +188,7 @@ Optional:
   with passwords and tokens redacted. See
   [docs/LOGGING_INTERCEPTOR.md](docs/LOGGING_INTERCEPTOR.md) and
   [docs/EXCEPTION_FILTER.md](docs/EXCEPTION_FILTER.md).
-- Lists are paginated (`?page=&limit=`, max 100) and return only the direct
+- Lists are paginated (`?page=&limit=`; a `limit` over 100 is a 400) and return only the direct
   parent relation; detail endpoints (`GET /v1/<resource>/:id`) return the
   full tree.
 - Health: `GET /v1/health` checks the database connection.

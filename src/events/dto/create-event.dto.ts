@@ -13,13 +13,16 @@ import {
   Min,
   Max,
 } from 'class-validator';
+import { Trim } from '../../common/transformers/trim';
 
 export class CreateEventDto {
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(1, 255)
   readonly title: string;
 
+  @Trim()
   @IsString()
   @IsNotEmpty()
   readonly description: string;
@@ -36,11 +39,13 @@ export class CreateEventDto {
   @IsOptional()
   readonly eventType?: string;
 
+  @Trim()
   @IsString()
   @IsOptional()
   @Length(1, 255)
   readonly venue?: string;
 
+  @Trim()
   @IsString()
   @IsOptional()
   @Length(1, 100)
@@ -57,6 +62,7 @@ export class CreateEventDto {
   @IsOptional()
   readonly ticketPrice?: number;
 
+  @Trim()
   @IsUrl()
   @IsOptional()
   @Length(0, 500)
