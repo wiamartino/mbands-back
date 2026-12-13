@@ -209,7 +209,7 @@ describe('MembersService', () => {
   });
 
   describe('remove', () => {
-    it('should soft delete a member idempotently with version check', async () => {
+    it('should soft delete a member idempotently', async () => {
       const updateResult = { affected: 1, raw: [], generatedMaps: [] };
       mockRepository.findOne.mockResolvedValueOnce({
         id: 1,
@@ -223,7 +223,8 @@ describe('MembersService', () => {
       expect(mockRepository.findOne).toHaveBeenCalledWith({
         where: { id: 1 },
         withDeleted: true,
-        select: ['id', 'deletedAt', 'version'],
+        // No version column on this entity, so none is selected
+        select: ['id', 'deletedAt'],
       });
       expect(mockRepository.update).toHaveBeenCalledWith(
         { id: 1, deletedAt: expect.any(Object), version: 1 },

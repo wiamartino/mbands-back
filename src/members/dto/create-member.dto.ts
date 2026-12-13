@@ -5,7 +5,7 @@ import {
   IsNotEmpty,
   Length,
   IsPositive,
-  IsEnum,
+  IsIn,
   IsDateString,
   IsBoolean,
 } from 'class-validator';
@@ -16,18 +16,19 @@ export class CreateMemberDto {
   @Length(1, 255)
   readonly name: string;
 
-  @IsEnum(['Guitar', 'Bass', 'Drums', 'Keyboard', 'Vocals', 'Other'])
+  // @IsIn, not @IsEnum: @IsEnum lists no values in its message for an array
+  @IsIn(['Guitar', 'Bass', 'Drums', 'Keyboard', 'Vocals', 'Other'])
   readonly instrument: string;
 
   @IsInt()
   @IsPositive()
   readonly bandId: number;
 
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsOptional()
   readonly joinDate?: string;
 
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsOptional()
   readonly leaveDate?: string;
 

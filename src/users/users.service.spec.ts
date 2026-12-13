@@ -194,6 +194,20 @@ describe('UsersService', () => {
     });
   });
 
+  it('looks users up case-insensitively', async () => {
+    mockUsersRepository.findOne.mockResolvedValue(null);
+
+    await service.findOne(' Alice ');
+    expect(mockUsersRepository.findOne).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { username: 'alice' } }),
+    );
+
+    await service.findByEmail('Alice@X.io');
+    expect(mockUsersRepository.findOne).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { email: 'alice@x.io' } }),
+    );
+  });
+
   describe('findRoles', () => {
     it('returns roles by name', async () => {
       const roles = [{ id: 2, name: 'editor' }];

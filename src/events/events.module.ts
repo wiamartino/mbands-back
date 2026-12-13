@@ -3,12 +3,10 @@ import { EventsService } from './events.service';
 import { EventsController } from './events.controller';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Event } from './entities/event.entity';
-import { EventsRepository } from './events.repository';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Event])],
   controllers: [EventsController],
-  providers: [EventsService, EventsRepository],
-  exports: [EventsRepository],
+  providers: [EventsService],
 })
 export class EventsModule {}

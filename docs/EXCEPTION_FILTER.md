@@ -12,6 +12,26 @@ The **HttpExceptionFilter** is a global exception handler that intercepts all `H
 ✅ **Request Context** - Includes method, path, and timestamp for debugging
 ✅ **Security-Focused** - No stack traces or internal details exposed to clients in production
 
+## Database errors
+
+A second global filter, **DatabaseExceptionFilter**
+(`src/common/filters/database-exception.filter.ts`), handles TypeORM's
+`QueryFailedError` and returns the same response format. Errors a client can
+cause become 4xx; anything else stays 500 without SQL or driver details:
+
+| PostgreSQL code | Meaning | Status |
+|---|---|---|
+| `23505` | unique violation (e.g. duplicate band name) | 409 |
+| `23503` | foreign-key violation | 409 |
+| `22003`, `22001` | value out of range / too long for its column | 400 |
+| other | | 500 |
+
+Both filters are registered in `src/main.ts`:
+
+```typescript
+app.useGlobalFilters(new DatabaseExceptionFilter(), new HttpExceptionFilter());
+```
+
 ## Error Response Format
 
 ### Success Response Format

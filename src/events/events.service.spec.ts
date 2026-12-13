@@ -13,6 +13,8 @@ describe('EventsService', () => {
   let service: EventsService;
 
   const mockRepository = {
+    // Like the real entity: it has a @VersionColumn
+    metadata: { versionColumn: { propertyName: 'version' } },
     create: jest.fn(),
     save: jest.fn(),
     find: jest.fn(),

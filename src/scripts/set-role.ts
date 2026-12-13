@@ -11,9 +11,11 @@ import { In } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { Role } from '../users/entities/role.entity';
 import { RoleName, isRoleName } from '../auth/roles/role-name.enum';
+import { normalizeIdentifier } from '../common/transformers/normalize-identifier';
 
 async function main(): Promise<void> {
-  const [username, ...roleArgs] = process.argv.slice(2);
+  const [rawUsername, ...roleArgs] = process.argv.slice(2);
+  const username = rawUsername && normalizeIdentifier(rawUsername);
   const valid = Object.values(RoleName).join(', ');
 
   if (!username || roleArgs.length === 0) {

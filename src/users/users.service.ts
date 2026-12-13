@@ -8,6 +8,7 @@ import { RefreshSession } from './entities/refresh-session.entity';
 export const MAX_SESSIONS_PER_USER = 10;
 import { UsersRepository } from './users.repository';
 import { RoleName } from '../auth/roles/role-name.enum';
+import { normalizeIdentifier } from '../common/transformers/normalize-identifier';
 
 @Injectable()
 export class UsersService {
@@ -15,14 +16,14 @@ export class UsersService {
 
   async findOne(username: string): Promise<User | undefined> {
     return this.usersRepository.findOne({
-      where: { username },
+      where: { username: normalizeIdentifier(username) },
       relations: ['roles'],
     });
   }
 
   async findByEmail(email: string): Promise<User | undefined> {
     return this.usersRepository.findOne({
-      where: { email },
+      where: { email: normalizeIdentifier(email) },
       relations: ['roles'],
     });
   }

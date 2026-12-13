@@ -18,6 +18,7 @@ import {
   ChangePasswordDto,
 } from './dto';
 import { DEFAULT_ROLE } from './roles/role-name.enum';
+import { normalizeIdentifier } from '../common/transformers/normalize-identifier';
 
 // Used to keep login timing similar whether or not the username exists
 const DUMMY_PASSWORD_HASH =
@@ -74,9 +75,9 @@ export class AuthService {
       const hashedPassword = await this.hashPassword(password);
       const roles = await this.userService.findRoles([DEFAULT_ROLE]);
       const newUser: Partial<User> = {
-        username,
+        username: normalizeIdentifier(username),
         password: hashedPassword,
-        email,
+        email: normalizeIdentifier(email),
         firstName: firstName || null,
         lastName: lastName || null,
         isActive: true,

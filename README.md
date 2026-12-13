@@ -45,6 +45,9 @@ Requests without a valid token return 401; requests from a user whose role
 is too low return 403. Role changes and deactivation take effect on the
 user's next request.
 
+Usernames and emails are case-insensitive: `Alice` and `alice` are the same
+account. They are stored in lower case.
+
 Each login is a separate session, so a user can stay logged in on several
 devices (up to 10; logging in on an 11th ends the oldest). A refresh token
 works once: `/v1/auth/refresh` returns a new pair and only rotates that
@@ -155,11 +158,13 @@ Optional:
 - Concurrency: optimistic locking on bands, albums and events. Send the
   `version` you read with a `PATCH`; if the record changed since, the
   update returns 409 instead of overwriting the other change.
-- Soft delete on every resource; deleting twice is safe. Names of deleted
-  bands and countries can be used again. A country still used by bands or
+- Soft delete on every resource; `DELETE` returns 204 and deleting twice is
+  safe. Deleting a band also deletes its members, albums, songs and events.
+  Names of deleted bands and countries can be used again. A country still used by bands or
   events cannot be deleted (409); deactivate it instead.
 - Consistency: a song can only be on albums of its own band, and a member's
-  `leaveDate` cannot be before their `joinDate` (400).
+  `leaveDate` cannot be before their `joinDate` (400). Dates must exist
+  (`2026-02-30` is rejected).
 - Logging: structured JSON logs (`nestjs-pino`); request bodies are logged
   with passwords and tokens redacted. See
   [docs/LOGGING_INTERCEPTOR.md](docs/LOGGING_INTERCEPTOR.md) and
