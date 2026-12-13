@@ -8,6 +8,7 @@ import {
   UpdateDateColumn,
   DeleteDateColumn,
   Index,
+  Check,
 } from 'typeorm';
 import { ApiProperty, ApiHideProperty } from '@nestjs/swagger';
 import { Exclude } from 'class-transformer';
@@ -16,6 +17,10 @@ import { Role } from './role.entity';
 @Entity()
 @Index(['username'])
 @Index(['email'])
+// Usernames and emails are stored in lower case, so "Alice" and "alice"
+// can't be two accounts
+@Check('CHK_user_username_lower', `"username" = lower("username")`)
+@Check('CHK_user_email_lower', `"email" = lower("email")`)
 export class User {
   @ApiProperty({
     description: 'Unique identifier for the user',

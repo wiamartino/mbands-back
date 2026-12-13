@@ -259,7 +259,7 @@ describe('SongsService', () => {
     expect(repository.save).not.toHaveBeenCalled();
   });
 
-  it('should soft delete a song idempotently with version check', async () => {
+  it('should soft delete a song idempotently', async () => {
     repository.findOne.mockResolvedValueOnce({
       id: 1,
       deletedAt: null,
@@ -274,7 +274,8 @@ describe('SongsService', () => {
     expect(repository.findOne).toHaveBeenCalledWith({
       where: { id: 1 },
       withDeleted: true,
-      select: ['id', 'deletedAt', 'version'],
+      // No version column on this entity, so none is selected
+      select: ['id', 'deletedAt'],
     });
     expect(repository.update).toHaveBeenCalledWith(
       { id: 1, deletedAt: expect.any(Object) },

@@ -9,6 +9,8 @@ import {
   UseGuards,
   Query,
   ParseIntPipe,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { BandsService } from './bands.service';
 import { CreateBandDto } from './dto/create-band.dto';
@@ -93,7 +95,8 @@ export class BandsController {
 
   @RequireRole(RoleName.Admin)
   @Delete(':id')
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    return this.bandsService.remove(id);
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+    await this.bandsService.remove(id);
   }
 }

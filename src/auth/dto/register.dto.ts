@@ -8,6 +8,7 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsStrongPassword } from '../validators/password.validator';
+import { NormalizeIdentifier } from '../../common/transformers/normalize-identifier';
 
 export class RegisterDto {
   @ApiProperty({
@@ -16,6 +17,7 @@ export class RegisterDto {
     minLength: 3,
     maxLength: 50,
   })
+  @NormalizeIdentifier()
   @IsString()
   @IsNotEmpty()
   @Length(3, 50)
@@ -39,6 +41,7 @@ export class RegisterDto {
     example: 'john.doe@example.com',
     maxLength: 255,
   })
+  @NormalizeIdentifier()
   @IsEmail()
   @IsNotEmpty()
   @Length(5, 255)

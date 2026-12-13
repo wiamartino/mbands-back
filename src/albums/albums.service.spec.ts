@@ -9,6 +9,8 @@ import { AlbumsService } from './albums.service';
 import { Album } from './entities/album.entity';
 
 const mockAlbumsRepository = {
+  // Like the real entity: it has a @VersionColumn
+  metadata: { versionColumn: { propertyName: 'version' } },
   create: jest.fn(),
   save: jest.fn(),
   find: jest.fn(),

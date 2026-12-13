@@ -10,6 +10,13 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { buildPaginationParams } from '../common/pagination';
 import { optimisticUpdate, definedOnly } from '../common/optimistic-update';
 import { BandsRepository } from './bands.repository';
+import { Member } from '../members/entities/member.entity';
+import { Album } from '../albums/entities/album.entity';
+import { Song } from '../songs/entities/song.entity';
+import { Event } from '../events/entities/event.entity';
+
+/** Entities that belong to a band (band_id) and go when it is deleted. */
+const BAND_CHILDREN = [Member, Album, Song, Event] as const;
 
 @Injectable()
 export class BandsService {
@@ -67,11 +74,29 @@ export class BandsService {
     return this.findOne(id);
   }
 
+  /**
+   * Soft-deletes the band together with its members, albums, songs and
+   * events, in one transaction, so none is left pointing at a deleted band.
+   * Deleting an already-deleted band is a no-op for the band but still
+   * deletes children left behind (e.g. by deletes before this rule).
+   */
   async remove(id: number): Promise<UpdateResult> {
-    return idempotentSoftDelete(
-      this.bandsRepository as unknown as Repository<Band>,
-      id,
-    );
+    return this.bandsRepository.manager.transaction(async (manager) => {
+      const result = await idempotentSoftDelete(
+        manager.getRepository(Band),
+        id,
+      );
+      const deletedAt = new Date();
+      for (const child of BAND_CHILDREN) {
+        await manager
+          .createQueryBuilder()
+          .update(child)
+          .set({ deletedAt })
+          .where('band_id = :id AND "deletedAt" IS NULL', { id })
+          .execute();
+      }
+      return result;
+    });
   }
 
   async searchByName(

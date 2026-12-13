@@ -17,11 +17,20 @@ export async function idempotentSoftDelete<T extends DeletableEntity>(
   repo: Repository<T>,
   id: number,
 ): Promise<UpdateResult> {
+  // Only bands, albums and events have a version column; selecting it on
+  // other entities (countries, members, songs) makes TypeORM throw
+  const versionProperty = repo.metadata?.versionColumn?.propertyName;
+  const select = [
+    'id',
+    'deletedAt',
+    ...(versionProperty ? [versionProperty] : []),
+  ];
+
   const entity = await repo.findOne({
     where: { id } as any,
     withDeleted: true,
-    // select minimal fields; cast to any to avoid generic keyof constraints
-    select: ['id', 'deletedAt', 'version'] as any,
+    // cast to any to avoid generic keyof constraints
+    select: select as any,
   });
 
   if (!entity) {

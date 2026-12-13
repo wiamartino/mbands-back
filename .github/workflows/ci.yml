@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mbands_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mbands_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Test-only values, matching .env.test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/mbands_test
+      JWT_SECRET: test_jwt_secret_please_change
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Same major version as the Docker image
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Lint (no auto-fix)
+        run: npx eslint "{src,apps,libs,test}/**/*.ts"
+
+      - name: Unit tests
+        run: npx jest
+
+      - name: Build
+        run: npm run build
+
+      - name: Migrations apply and match the entities
+        run: |
+          npm run migration:run
+          npx typeorm-ts-node-commonjs -d src/data-source.ts migration:generate src/migrations/Drift --check
+
+      - name: E2E tests
+        run: npm run test:e2e
+
+      - name: No high or critical vulnerabilities in production dependencies
+        run: npm audit --omit=dev --audit-level=high

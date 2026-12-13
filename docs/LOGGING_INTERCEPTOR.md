@@ -42,14 +42,21 @@ After the request completes, it logs:
 
 ### Error Logging
 
-When an error occurs:
+When a request fails, client errors (4xx) are logged as warnings and
+server errors as errors, marked `[ERROR]`:
 
 ```
-← POST /auth/login 401 (+12ms) [ERROR]
+← POST /auth/login 401 (+12ms)            (warn)
   statusCode: 401
   duration: 12
   message: "Invalid credentials"
+
+← GET /v1/bands 500 (+40ms) [ERROR]        (error)
 ```
+
+Errors that are not HTTP exceptions (e.g. database errors) get their status
+from an exception filter after the interceptor runs, so they are logged as
+`error` with the status shown as `error` instead of a number.
 
 ## Configuration
 
@@ -98,7 +105,7 @@ async function bootstrap() {
 ```
 [HTTP] → POST /api/bands
   body: { name: 'New Band' }
-[HTTP] ← POST /api/bands 400 (+8ms) [ERROR]
+[HTTP] ← POST /api/bands 400 (+8ms)
   message: "Validation failed"
 ```
 
@@ -124,15 +131,15 @@ The interceptor uses appropriate log levels based on response status:
 
 ### Sensitive Field Redaction
 
-The interceptor automatically redacts these fields in request bodies:
+The interceptor redacts every field whose name contains one of these words,
+ignoring case and at any depth (nested objects and arrays):
 
-- `password`
-- `token`
+- `password` (also `currentPassword`, `newPassword`, ...)
+- `token` (also `access_token`, `refresh_token`, `refreshToken`, ...)
 - `secret`
-- `apiKey`
-- `access_token`
-- `refresh_token`
-- `creditCard`
+- `apikey`, `api_key`
+- `authorization`
+- `creditcard`
 - `ssn`
 
 **Example:**

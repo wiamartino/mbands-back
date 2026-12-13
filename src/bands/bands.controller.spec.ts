@@ -95,7 +95,7 @@ describe('BandsController', () => {
   describe('remove', () => {
     it('should call service.remove and return the result', async () => {
       (service.remove as jest.Mock).mockResolvedValue({ deleted: true });
-      expect(await controller.remove(1)).toEqual({ deleted: true });
+      expect(await controller.remove(1)).toBeUndefined();
       expect(service.remove).toHaveBeenCalledWith(1);
     });
   });

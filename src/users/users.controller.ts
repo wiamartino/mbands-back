@@ -23,6 +23,7 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { buildPaginationParams } from '../common/pagination';
 import { SetRolesDto } from './dto/set-roles.dto';
 import { SetStatusDto } from './dto/set-status.dto';
+import { normalizeIdentifier } from '../common/transformers/normalize-identifier';
 
 export type PublicUser = Omit<User, 'password' | 'sessionVersion'>;
 
@@ -60,7 +61,7 @@ export class UsersController {
     @Param('username') username: string,
     @CurrentUser() current: AuthUser,
   ): Promise<PublicUser> {
-    const isSelf = current?.username === username;
+    const isSelf = current?.username === normalizeIdentifier(username);
     if (!isSelf && !hasRole(current?.roles, RoleName.Admin)) {
       throw new ForbiddenException('You can only view your own profile');
     }
@@ -75,7 +76,10 @@ export class UsersController {
     @CurrentUser() current: AuthUser,
   ): Promise<PublicUser> {
     // Prevent admins from locking themselves out by accident
-    if (current.username === username && !dto.roles.includes(RoleName.Admin)) {
+    if (
+      current.username === normalizeIdentifier(username) &&
+      !dto.roles.includes(RoleName.Admin)
+    ) {
       throw new BadRequestException('You cannot remove your own admin role');
     }
     const user = await this.findOrFail(username);
@@ -90,7 +94,7 @@ export class UsersController {
     @Body() dto: SetStatusDto,
     @CurrentUser() current: AuthUser,
   ): Promise<PublicUser> {
-    if (current.username === username && !dto.isActive) {
+    if (current.username === normalizeIdentifier(username) && !dto.isActive) {
       throw new BadRequestException('You cannot deactivate your own account');
     }
     const user = await this.findOrFail(username);

@@ -1,5 +1,6 @@
 import { IsString, IsNotEmpty, Length } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+import { NormalizeIdentifier } from '../../common/transformers/normalize-identifier';
 
 export class LoginDto {
   @ApiProperty({
@@ -8,6 +9,7 @@ export class LoginDto {
     minLength: 3,
     maxLength: 50,
   })
+  @NormalizeIdentifier()
   @IsString()
   @IsNotEmpty()
   @Length(3, 50)

@@ -20,7 +20,7 @@ export class CreateAlbumDto {
   @IsPositive()
   readonly bandId: number;
 
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsOptional()
   readonly releaseDate?: string;
 

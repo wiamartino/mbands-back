@@ -89,7 +89,7 @@ describe('MembersController', () => {
       const result = { raw: [], affected: 1, generatedMaps: [] };
       mockMembersService.remove.mockResolvedValue(result);
 
-      expect(await controller.remove(1)).toEqual(result);
+      expect(await controller.remove(1)).toBeUndefined();
       expect(service.remove).toHaveBeenCalledWith(1);
     });
   });

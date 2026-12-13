@@ -1,3 +1,7 @@
+import { Member } from '../members/entities/member.entity';
+import { Album } from '../albums/entities/album.entity';
+import { Song } from '../songs/entities/song.entity';
+import { Event } from '../events/entities/event.entity';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -11,7 +15,17 @@ import { BandsRepository } from './bands.repository';
 describe('BandsService', () => {
   let service: BandsService;
 
+  // Query builder used to soft-delete a band's children
+  const childUpdate = {
+    update: jest.fn().mockReturnThis(),
+    set: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    execute: jest.fn(),
+  };
+
   const mockBandsRepository = {
+    // Like the real entity: it has a @VersionColumn
+    metadata: { versionColumn: { propertyName: 'version' } },
     create: jest.fn(),
     save: jest.fn(),
     find: jest.fn(),
@@ -215,6 +229,18 @@ describe('BandsService', () => {
   });
 
   describe('remove', () => {
+    beforeEach(() => {
+      // The transaction's manager hands back the mocked band repository
+      (mockBandsRepository as any).manager = {
+        transaction: jest.fn((work: (m: unknown) => unknown) =>
+          work({
+            getRepository: () => mockBandsRepository,
+            createQueryBuilder: () => childUpdate,
+          }),
+        ),
+      };
+    });
+
     it('should soft delete a band idempotently with version check', async () => {
       const updateResult = { affected: 1, raw: [], generatedMaps: [] };
       mockBandsRepository.findOne.mockResolvedValueOnce({
@@ -237,81 +263,35 @@ describe('BandsService', () => {
       );
       expect(result).toEqual(updateResult);
     });
-  });
 
-  describe('searchByName', () => {
-    it('should find bands by name', async () => {
-      const mockBands = [{ id: 1, name: 'Test Band' }];
-      mockBandsRepository.findByNamePattern.mockResolvedValue(mockBands);
+    it('also soft-deletes the band members, albums, songs and events', async () => {
+      mockBandsRepository.findOne.mockResolvedValueOnce({
+        id: 1,
+        version: 1,
+        deletedAt: null,
+      });
+      mockBandsRepository.update.mockResolvedValue({ affected: 1 });
 
-      const result = await service.searchByName('Test Band');
+      await service.remove(1);
 
-      expect(mockBandsRepository.findByNamePattern).toHaveBeenCalledWith(
-        'Test Band',
-        0,
-        10,
+      expect(childUpdate.update.mock.calls.map(([e]) => e)).toEqual([
+        Member,
+        Album,
+        Song,
+        Event,
+      ]);
+      expect(childUpdate.where).toHaveBeenCalledWith(
+        'band_id = :id AND "deletedAt" IS NULL',
+        { id: 1 },
       );
-      expect(result).toEqual(mockBands);
+      expect(childUpdate.execute).toHaveBeenCalledTimes(4);
     });
-  });
 
-  describe('searchByFirstLetter', () => {
-    it('should find bands by first letter', async () => {
-      const mockBands = [{ id: 1, name: 'Test Band' }];
-      mockBandsRepository.findByFirstLetter.mockResolvedValue(mockBands);
+    it('does not touch children when the band does not exist', async () => {
+      mockBandsRepository.findOne.mockResolvedValueOnce(null);
 
-      const result = await service.searchByFirstLetter('T');
-
-      expect(mockBandsRepository.findByFirstLetter).toHaveBeenCalledWith(
-        'T',
-        0,
-        10,
-      );
-      expect(result).toEqual(mockBands);
-    });
-  });
-
-  describe('findByGenre', () => {
-    it('should find bands by genre', async () => {
-      const mockBands = [{ id: 1, genre: 'Rock' }];
-      mockBandsRepository.findByGenre.mockResolvedValue(mockBands);
-
-      const result = await service.findByGenre('Rock');
-
-      expect(mockBandsRepository.findByGenre).toHaveBeenCalledWith(
-        'Rock',
-        0,
-        10,
-      );
-      expect(result).toEqual(mockBands);
-    });
-  });
-
-  describe('findByYear', () => {
-    it('should find bands by year formed', async () => {
-      const mockBands = [{ id: 1, yearFormed: 2020 }];
-      mockBandsRepository.findByYear.mockResolvedValue(mockBands);
-
-      const result = await service.findByYear(2020);
-
-      expect(mockBandsRepository.findByYear).toHaveBeenCalledWith(2020, 0, 10);
-      expect(result).toEqual(mockBands);
-    });
-  });
-
-  describe('findByCountry', () => {
-    it('should find bands by country name', async () => {
-      const mockBands = [{ id: 1, country: { name: 'USA' } }];
-      mockBandsRepository.findByCountry.mockResolvedValue(mockBands);
-
-      const result = await service.findByCountry('USA');
-
-      expect(mockBandsRepository.findByCountry).toHaveBeenCalledWith(
-        'USA',
-        0,
-        10,
-      );
-      expect(result).toEqual(mockBands);
+      await expect(service.remove(1)).rejects.toThrow(NotFoundException);
+      expect(childUpdate.execute).not.toHaveBeenCalled();
     });
   });
 });

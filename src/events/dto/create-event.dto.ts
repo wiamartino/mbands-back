@@ -6,7 +6,7 @@ import {
   IsNotEmpty,
   Length,
   IsPositive,
-  IsEnum,
+  IsIn,
   IsBoolean,
   IsUrl,
   IsNumber,
@@ -24,14 +24,15 @@ export class CreateEventDto {
   @IsNotEmpty()
   readonly description: string;
 
-  @IsDateString()
+  @IsDateString({ strict: true })
   readonly date: string;
 
   @IsInt()
   @IsPositive()
   readonly bandId: number;
 
-  @IsEnum(['Concert', 'Festival', 'Tour', 'Recording', 'Interview', 'Other'])
+  // @IsIn, not @IsEnum: @IsEnum lists no values in its message for an array
+  @IsIn(['Concert', 'Festival', 'Tour', 'Recording', 'Interview', 'Other'])
   @IsOptional()
   readonly eventType?: string;
 

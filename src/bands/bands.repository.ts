@@ -1,4 +1,4 @@
-import { Repository, DataSource, FindOptionsRelations } from 'typeorm';
+import { Repository, DataSource, FindOptionsRelations, ILike } from 'typeorm';
 import { Injectable } from '@nestjs/common';
 import { Band } from './entities/band.entity';
 import { escapeLike } from '../common/relations';
@@ -66,7 +66,8 @@ export class BandsRepository extends Repository<Band> {
 
   async findByGenre(genre: string, skip = 0, take = 10): Promise<Band[]> {
     return this.find({
-      where: { genre },
+      // Case-insensitive exact match, like the name search
+      where: { genre: ILike(escapeLike(genre)) },
       relations: LIST_RELATIONS,
       order: { name: 'ASC', id: 'ASC' },
       skip,
@@ -90,7 +91,7 @@ export class BandsRepository extends Repository<Band> {
     take = 10,
   ): Promise<Band[]> {
     return this.find({
-      where: { country: { name: countryName } },
+      where: { country: { name: ILike(escapeLike(countryName)) } },
       relations: LIST_RELATIONS,
       order: { name: 'ASC', id: 'ASC' },
       skip,
