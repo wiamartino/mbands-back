@@ -22,12 +22,10 @@ import {
 @Index(['genre'])
 @Index(['yearFormed'])
 @Index(['active'])
-// Unique among bands that are not deleted, so a deleted band's name can be
-// used again
-@Index('UQ_band_name_not_deleted', ['name'], {
-  unique: true,
-  where: '"deletedAt" IS NULL',
-})
+// Unique among bands that are not deleted, ignoring case, so a deleted
+// band's name can be used again. The index is on lower("name"), which
+// TypeORM can't express: migrations own it (CaseInsensitiveNames)
+@Index('UQ_band_name_not_deleted', { synchronize: false })
 export class Band {
   @ApiProperty({
     description: 'Unique identifier for the band',

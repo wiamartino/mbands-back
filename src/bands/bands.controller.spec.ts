@@ -120,6 +120,22 @@ describe('BandsController', () => {
         expect.any(PaginationQueryDto),
       );
     });
+
+    it.each(['ab', '', ' '])(
+      'should reject %j as a first letter',
+      async (letter) => {
+        await expect(controller.searchByFirstLetter(letter)).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(service.searchByFirstLetter).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should accept a single non-ASCII letter', async () => {
+      (service.searchByFirstLetter as jest.Mock).mockResolvedValue([]);
+      await controller.searchByFirstLetter('ü');
+      expect(service.searchByFirstLetter).toHaveBeenCalled();
+    });
   });
 
   describe('findByGenre', () => {

@@ -16,11 +16,9 @@ import { Event } from '../../events/entities/event.entity';
 @Index(['name'])
 @Index(['code'])
 // Unique among countries that are not deleted, so a deleted country's name
-// and codes can be used again
-@Index('UQ_country_name_not_deleted', ['name'], {
-  unique: true,
-  where: '"deletedAt" IS NULL',
-})
+// and codes can be used again. The name index is on lower("name"), which
+// TypeORM can't express: migrations own it (CaseInsensitiveNames)
+@Index('UQ_country_name_not_deleted', { synchronize: false })
 @Index('UQ_country_code_not_deleted', ['code'], {
   unique: true,
   where: '"deletedAt" IS NULL',

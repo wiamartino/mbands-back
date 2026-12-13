@@ -1,5 +1,6 @@
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -55,6 +56,10 @@ export class BandsController {
     @Param('firstLetter') firstLetter: string,
     @Query() pagination: PaginationQueryDto = new PaginationQueryDto(),
   ) {
+    // One character (counted as a code point, so "é" or "ü" are one)
+    if ([...firstLetter].length !== 1 || !firstLetter.trim()) {
+      throw new BadRequestException('firstLetter must be a single character');
+    }
     return this.bandsService.searchByFirstLetter(firstLetter, pagination);
   }
 

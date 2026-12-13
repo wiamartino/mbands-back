@@ -9,8 +9,10 @@ import {
   IsUrl,
   Min,
 } from 'class-validator';
+import { Trim } from '../../common/transformers/trim';
 
 export class CreateAlbumDto {
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(1, 255)
@@ -24,30 +26,36 @@ export class CreateAlbumDto {
   @IsOptional()
   readonly releaseDate?: string;
 
+  @Trim()
   @IsString()
   @IsOptional()
   @Length(1, 100)
   readonly genre?: string;
 
+  @Trim()
   @IsString()
   @IsOptional()
   @Length(1, 255)
   readonly label?: string;
 
+  @Trim()
   @IsString()
   @IsOptional()
   @Length(1, 255)
   readonly producer?: string;
 
+  @Trim()
   @IsUrl()
   @IsOptional()
   @Length(0, 500)
   readonly website?: string;
 
+  @Trim()
   @IsString()
   @IsOptional()
   readonly description?: string;
 
+  @Trim()
   @IsUrl()
   @IsOptional()
   @Length(0, 500)

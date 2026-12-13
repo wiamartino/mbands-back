@@ -9,8 +9,10 @@ import {
   IsDateString,
   IsBoolean,
 } from 'class-validator';
+import { Trim } from '../../common/transformers/trim';
 
 export class CreateMemberDto {
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(1, 255)
@@ -36,6 +38,7 @@ export class CreateMemberDto {
   @IsOptional()
   readonly isActive?: boolean;
 
+  @Trim()
   @IsString()
   @IsOptional()
   readonly biography?: string;
