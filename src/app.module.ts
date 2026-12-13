@@ -44,6 +44,7 @@ import { envNumber } from './common/env';
           .optional(),
         THROTTLE_TTL: Joi.number().integer().min(1).default(60000),
         THROTTLE_LIMIT: Joi.number().integer().min(1).default(100),
+        TRUST_PROXY: Joi.string().allow('').optional(),
         BCRYPT_ROUNDS: Joi.number().integer().min(10).max(15).default(10),
       }),
     }),

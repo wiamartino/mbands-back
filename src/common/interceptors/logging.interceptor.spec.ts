@@ -90,8 +90,8 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        expect(call[0]).toContain('POST');
-        expect(call[0]).toContain('/api/users');
+        expect(call[0].msg).toContain('POST');
+        expect(call[0].msg).toContain('/api/users');
         done();
       });
     });
@@ -143,7 +143,7 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        const logData = JSON.parse(call[1]);
+        const logData = call[0];
         expect(logData.query).toEqual({ page: '1', limit: '10' });
         done();
       });
@@ -156,7 +156,7 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        const logData = JSON.parse(call[1]);
+        const logData = call[0];
         expect(logData.body).toEqual({
           username: 'john',
           email: 'john@example.com',
@@ -177,7 +177,7 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        const logData = JSON.parse(call[1]);
+        const logData = call[0];
         expect(logData.body.password).toBe('***REDACTED***');
         expect(logData.body.token).toBe('***REDACTED***');
         expect(logData.body.username).toBe('john');
@@ -196,7 +196,7 @@ describe('LoggingInterceptor', () => {
       };
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
-        const logData = JSON.parse(debugSpy.mock.calls[0][1]);
+        const logData = debugSpy.mock.calls[0][0];
         expect(logData.body.currentPassword).toBe('***REDACTED***');
         expect(logData.body.newPassword).toBe('***REDACTED***');
         expect(logData.body.profile).toEqual({
@@ -206,7 +206,9 @@ describe('LoggingInterceptor', () => {
         expect(logData.body.items).toEqual([
           { refreshToken: '***REDACTED***', title: 'ok' },
         ]);
-        expect(debugSpy.mock.calls[0][1]).not.toContain('secret');
+        expect(JSON.stringify(debugSpy.mock.calls[0][0])).not.toContain(
+          'secret',
+        );
         // the request body itself must not be modified
         expect(mockRequest.body.newPassword).toBe('new-secret');
         done();
@@ -220,7 +222,7 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        const logData = JSON.parse(call[1]);
+        const logData = call[0];
         expect(logData.body).toBeUndefined();
         done();
       });
@@ -232,19 +234,20 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        const logData = JSON.parse(call[1]);
+        const logData = call[0];
         expect(logData.ip).toBe('192.168.1.100');
         done();
       });
     });
 
-    it('should extract IP from x-forwarded-for header', (done) => {
+    it('should log the IP Express resolved, not a raw x-forwarded-for header', (done) => {
       const debugSpy = jest.spyOn(Logger.prototype, 'debug');
-      mockRequest.headers['x-forwarded-for'] = '10.0.0.1, 10.0.0.2';
+      mockRequest.headers['x-forwarded-for'] = '6.6.6.6';
+      mockRequest.ip = '10.0.0.1';
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        const logData = JSON.parse(call[1]);
+        const logData = call[0];
         expect(logData.ip).toBe('10.0.0.1');
         done();
       });
@@ -260,7 +263,7 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        const logData = JSON.parse(call[1]);
+        const logData = call[0];
         expect(logData.userAgent).toBe('Mozilla/5.0');
         done();
       });
@@ -278,8 +281,10 @@ describe('LoggingInterceptor', () => {
       interceptor.intercept(mockContext, mockCallHandler).subscribe({
         error: () => {
           expect(errorSpy).not.toHaveBeenCalled();
-          expect(warnSpy.mock.calls[0][0]).toContain('400');
-          expect(warnSpy.mock.calls[0][1]).toContain('Validation failed');
+          expect(warnSpy.mock.calls[0][0].msg).toContain('400');
+          expect(warnSpy.mock.calls[0][0].message).toContain(
+            'Validation failed',
+          );
           done();
         },
       });
@@ -295,8 +300,8 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe({
         error: () => {
-          expect(errorSpy.mock.calls[0][0]).toContain('500');
-          expect(errorSpy.mock.calls[0][0]).toContain('[ERROR]');
+          expect(errorSpy.mock.calls[0][0].msg).toContain('500');
+          expect(errorSpy.mock.calls[0][0].msg).toContain('[ERROR]');
           done();
         },
       });
@@ -311,7 +316,7 @@ describe('LoggingInterceptor', () => {
       interceptor.intercept(mockContext, mockCallHandler).subscribe({
         error: (err) => {
           expect(err.message).toBe('connection lost');
-          expect(errorSpy.mock.calls[0][0]).toContain('[ERROR]');
+          expect(errorSpy.mock.calls[0][0].msg).toContain('[ERROR]');
           done();
         },
       });
@@ -324,7 +329,7 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        const logData = JSON.parse(call[1]);
+        const logData = call[0];
         expect(logData.body).toBeDefined();
         done();
       });
@@ -337,7 +342,7 @@ describe('LoggingInterceptor', () => {
 
       interceptor.intercept(mockContext, mockCallHandler).subscribe(() => {
         const call = debugSpy.mock.calls[0];
-        const logData = JSON.parse(call[1]);
+        const logData = call[0];
         expect(logData.body).toBeDefined();
         done();
       });

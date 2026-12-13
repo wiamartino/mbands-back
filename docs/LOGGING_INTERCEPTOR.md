@@ -164,16 +164,18 @@ ignoring case and at any depth (nested objects and arrays):
 
 ### Client IP Detection
 
-Automatically extracts client IP from various sources:
-1. Direct socket connection
-2. `x-forwarded-for` header (for proxied requests)
-3. Falls back to "unknown" if unavailable
+Logs `request.ip` as Express resolves it, falling back to the socket
+address, then "unknown".
 
-**Example with proxy:**
+The `x-forwarded-for` header is used only when `TRUST_PROXY` is set, and
+only the hops that come from trusted proxies. A client can't put an
+arbitrary address in the log by sending the header itself.
+
+**Example with `TRUST_PROXY=1`** (one proxy in front):
 
 ```
-Request headers: x-forwarded-for: 10.0.0.1, 10.0.0.2
-Logged IP: 10.0.0.1 (first IP in the chain)
+Request headers: x-forwarded-for: 6.6.6.6, 203.0.113.7
+Logged IP: 203.0.113.7 (the address the proxy saw)
 ```
 
 ## API Reference
@@ -316,7 +318,7 @@ The interceptor provides structured logs perfect for integration with:
 
 **Problem:** IP shows as "unknown"
 
-**Solution:** Check if application is behind a proxy and ensure `x-forwarded-for` headers are properly set.
+**Solution:** Rare; it means the socket had no address. If every request logs the proxy's address instead, set `TRUST_PROXY` (see the README).
 
 ### Too Much Logging
 

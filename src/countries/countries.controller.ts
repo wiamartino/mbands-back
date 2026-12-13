@@ -1,3 +1,4 @@
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   Controller,
   Get,
@@ -21,6 +22,8 @@ import { RequireRole } from '../auth/roles/require-role.decorator';
 import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
+@ApiTags('Countries')
+@ApiBearerAuth('access-token')
 @Controller('countries')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class CountriesController {
