@@ -1,7 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import * as request from 'supertest';
-import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 import { LoggingInterceptor } from '../src/common/interceptors/logging.interceptor';
 
@@ -11,8 +9,11 @@ import { LoggingInterceptor } from '../src/common/interceptors/logging.intercept
  * This script simulates high-load scenarios to identify bottlenecks
  * and measure performance under stress.
  *
- * Run with: npm run test -- test/load-test.ts
- * Or directly: ts-node test/load-test.ts
+ * Run with: npm run test:load (needs the database from DATABASE_URL)
+ *
+ * The app listens on a free local port and is called over real HTTP, as
+ * clients would. The rate limit is raised for the run; otherwise almost
+ * every request would get 429 and the numbers would measure the limiter.
  */
 
 interface LoadTestResult {
@@ -31,13 +32,21 @@ interface LoadTestResult {
 
 class LoadTester {
   private app: INestApplication;
+  private baseUrl: string;
+  private firstError?: string;
 
   async setup(): Promise<void> {
+    // Read by ThrottlerModule when AppModule is loaded, so set it first and
+    // import the module afterwards
+    process.env.THROTTLE_LIMIT ??= '1000000';
+    const { AppModule } = await import('../src/app.module');
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
 
     this.app = moduleFixture.createNestApplication();
+    this.app.setGlobalPrefix('v1');
 
     // Apply global middleware
     this.app.useGlobalInterceptors(new LoggingInterceptor());
@@ -50,11 +59,13 @@ class LoadTester {
       }),
     );
 
-    await this.app.init();
+    await this.app.listen(0, '127.0.0.1');
+    const address = this.app.getHttpServer().address();
+    this.baseUrl = `http://127.0.0.1:${address.port}`;
   }
 
   async teardown(): Promise<void> {
-    await this.app.close();
+    await this.app?.close();
   }
 
   async runLoadTest(
@@ -141,7 +152,8 @@ class LoadTester {
     const startTime = Date.now();
 
     try {
-      const response = await request(this.app.getHttpServer()).get(endpoint);
+      const response = await fetch(this.baseUrl + endpoint);
+      await response.arrayBuffer(); // read the body, as a client would
       const duration = Date.now() - startTime;
       responseTimes.push(duration);
 
@@ -149,8 +161,11 @@ class LoadTester {
     } catch (error: any) {
       const duration = Date.now() - startTime;
       responseTimes.push(duration);
-      const status = error?.response?.status || error?.status || 0;
-      return { success: false, status };
+      // Connection-level failure: no HTTP status
+      if (!this.firstError) {
+        this.firstError = error?.cause?.code || error?.message;
+      }
+      return { success: false };
     }
   }
 
@@ -163,6 +178,10 @@ class LoadTester {
       `   ├─ Success: ${result.successCount}/${result.totalRequests} (${((result.successCount / result.totalRequests) * 100).toFixed(1)}%)`,
     );
     console.log(`   ├─ Errors: ${result.errorCount}`);
+    if (this.firstError) {
+      console.log(`   ├─ First connection error: ${this.firstError}`);
+      this.firstError = undefined;
+    }
     if (statusCodes && Object.keys(statusCodes).length > 0) {
       const statusStr = Object.entries(statusCodes)
         .map(([code, count]) => `${code}:${count}`)
@@ -196,18 +215,18 @@ async function main(): Promise<void> {
     const results: Record<string, LoadTestResult> = {};
 
     // Test 1: Light load
-    results['light'] = await tester.runLoadTest('Light Load', '/', 100, 10);
+    results['light'] = await tester.runLoadTest('Light Load', '/v1', 100, 10);
 
     // Test 2: Medium load
-    results['medium'] = await tester.runLoadTest('Medium Load', '/', 500, 25);
+    results['medium'] = await tester.runLoadTest('Medium Load', '/v1', 500, 25);
 
     // Test 3: Heavy load
-    results['heavy'] = await tester.runLoadTest('Heavy Load', '/', 1000, 50);
+    results['heavy'] = await tester.runLoadTest('Heavy Load', '/v1', 1000, 50);
 
     // Test 4: Extreme load (be careful with this)
     results['extreme'] = await tester.runLoadTest(
       'Extreme Load',
-      '/',
+      '/v1',
       2000,
       100,
     );
@@ -227,7 +246,13 @@ async function main(): Promise<void> {
       );
     });
 
-    console.log(`\n✅ Load tests completed successfully\n`);
+    const failed = Object.values(results).some((r) => r.errorCount > 0);
+    if (failed) {
+      console.log(`\n❌ Some requests failed (see Errors above)\n`);
+      process.exitCode = 1;
+    } else {
+      console.log(`\n✅ Load tests completed successfully\n`);
+    }
   } catch (error) {
     console.error(`❌ Load test failed:`, error);
     process.exit(1);

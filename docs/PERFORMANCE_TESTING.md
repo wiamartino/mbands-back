@@ -43,6 +43,12 @@ npm run test:performance
 ### 3. `test/load-test.ts` (Load Testing Script)
 Standalone load testing script for simulating high-load scenarios.
 
+It starts the app on a free local port and sends real HTTP requests to it,
+as clients would. The rate limit is raised for the run (`THROTTLE_LIMIT`,
+unless you set it yourself), so the results measure the API rather than
+the limiter. It needs the database in `DATABASE_URL`, and exits with an
+error if any request fails.
+
 **Test Scenarios:**
 - Light Load: 100 requests, 10 concurrency
 - Medium Load: 500 requests, 25 concurrency
@@ -161,7 +167,7 @@ Component Performance Tests
 ### Load Test Output
 ```
 📊 Running Load Test: Light Load
-   Endpoint: /, Requests: 100, Concurrency: 10
+   Endpoint: /v1, Requests: 100, Concurrency: 10
    Progress: 100% (100/100)
    📈 Results:
    ├─ Success: 100/100 (100%)
@@ -312,7 +318,7 @@ Extend `LoadTester` class in `test/load-test.ts`:
 // Add to main() function
 results['custom'] = await tester.runLoadTest(
   'Custom Test',
-  '/api/bands',
+  '/v1/health', // paths include the /v1 prefix
   5000,
   100,
 );

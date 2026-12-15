@@ -43,5 +43,26 @@ services:
       db:
         condition: service_healthy
 
+  # Throwaway database for the e2e tests (npm run test:e2e:db). Separate
+  # from "db": its own port and credentials, and its data lives in memory,
+  # so it never touches the dev volume and always starts empty. Started only
+  # with --profile test.
+  db-test:
+    image: postgres:15-alpine
+    profiles: ['test']
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: mbands_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - '5433:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d mbands_test']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
 volumes:
   postgres_data:

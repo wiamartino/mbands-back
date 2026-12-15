@@ -18,7 +18,7 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "test:e2e:db": "docker compose --env-file .env.test up -d db && jest --config ./test/jest-e2e.json && docker compose down",
+    "test:e2e:db": "node scripts/test-e2e-db.js",
     "test:performance": "jest --config ./test/jest-performance.json",
     "test:load": "ts-node -r tsconfig-paths/register test/load-test.ts",
     "seed": "ts-node -r tsconfig-paths/register src/scripts/seed.ts",
@@ -29,6 +29,7 @@
     "migration:run:prod": "typeorm -d dist/data-source.js migration:run",
     "certs:dev": "sh scripts/generate-dev-certs.sh",
     "user:role": "ts-node -r tsconfig-paths/register src/scripts/set-role.ts",
+    "seed:prod": "node dist/scripts/seed.js",
     "user:role:prod": "node dist/scripts/set-role.js"
   },
   "dependencies": {

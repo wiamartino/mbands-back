@@ -71,6 +71,10 @@ npm run start:dev
 
 - API: `http://localhost:3000/v1`
 - Swagger UI: `http://localhost:3000/api` (not served in production)
+- Postman: import [postman_collection.json](postman_collection.json), set
+  `password` in its variables to the admin's (from `npm run seed`), and run
+  it. It logs in, saves the tokens, exercises every endpoint and deletes
+  what it created.
 
 ### With Docker Compose
 
@@ -85,6 +89,20 @@ docker compose up --build
 Inside the stack the API reaches the database at host `db`; compose sets
 `DATABASE_URL` for you from `DB_USERNAME`, `DB_PASSWORD` and `DB_NAME`.
 
+Load sample data into the running stack:
+
+```bash
+docker compose exec app npm run seed:prod
+```
+
+Postgres creates its user and database only the first time the volume is
+created. If you change `DB_USERNAME`, `DB_PASSWORD` or `DB_NAME` later,
+logins fail with `password authentication failed`; recreate the volume with
+`docker compose down -v` (this deletes the local data).
+
+For local HTTPS in the stack, run `npm run certs:dev` first and set
+`HTTPS_ENABLED=true`.
+
 ## Scripts
 
 | Script | What it does |
@@ -92,21 +110,21 @@ Inside the stack the API reaches the database at host `db`; compose sets
 | `npm run start:dev` | Start with file watching |
 | `npm run build` / `npm run start:prod` | Compile to `dist/` and run it |
 | `npm test` | Unit tests |
-| `npm run test:e2e` | End-to-end tests (needs PostgreSQL, see `.env.test`) |
-| `npm run test:e2e:db` | Start the compose database, then run the e2e tests |
+| `npm run test:e2e` | End-to-end tests against the database in `.env.test` (port 5433) |
+| `npm run test:e2e:db` | Start a throwaway test database in Docker, run the e2e tests, remove it. Separate from the dev database |
 | `npm run test:cov` | Unit tests with coverage |
 | `npm run lint` | ESLint (with `--fix`) |
 | `npm run migration:run` | Apply pending migrations (ts-node) |
 | `npm run migration:generate -- src/migrations/Name` | Generate a migration from entity changes |
 | `npm run migration:revert` | Revert the last migration |
-| `npm run seed` | Load sample data (password from `SEED_PASSWORD`, or a random one that is printed) |
+| `npm run seed` / `npm run seed:prod` | Load sample data (password from `SEED_PASSWORD`, or a random one that is printed); `seed:prod` runs the compiled script, e.g. in the container |
 | `npm run user:role -- <username> <role...>` | Set a user's roles (`viewer`, `editor`, `admin`) |
 | `npm run certs:dev` | Create a self-signed certificate in `certs/` for local HTTPS |
 
 ## Database and migrations
 
-The schema is managed by migrations in `src/migrations`; schema sync runs
-only in tests. `InitialSchema` is a baseline generated from the entities. On
+The schema is managed by migrations in `src/migrations`, everywhere: the
+e2e tests also build their database by running them. `InitialSchema` is a baseline generated from the entities. On
 a database that was created earlier by schema sync it detects the existing
 tables, does nothing, and is only recorded as run.
 
@@ -147,6 +165,8 @@ Optional:
   - **The app serves it:** `HTTPS_ENABLED=true` with the certificate and key
     files present. Mount real certificates into the container at
     `/app/certs`; certificates are never committed or built into the image.
+    The app runs as user ID 10001, which must be able to read the key, for
+    example `chown 10001 private-key.pem && chmod 400 private-key.pem`.
   - **A reverse proxy serves it** (nginx, a load balancer, a platform
     ingress): leave `HTTPS_ENABLED=false` and set `TRUST_PROXY` to the
     proxy, as a hop count (`1`) or addresses/subnets (`loopback`,
