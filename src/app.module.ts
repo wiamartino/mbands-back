@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import * as Joi from 'joi';
+import { TOKEN_LIFETIME } from './common/token-lifetime';
 import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -39,6 +40,9 @@ import { envNumber } from './common/env';
         PORT: Joi.number().default(3000),
         FRONTEND_URL: Joi.string().uri().optional(),
         JWT_SECRET: Joi.string().min(16).required(),
+        JWT_REFRESH_SECRET: Joi.string().min(16).optional(),
+        JWT_ACCESS_EXPIRES_IN: TOKEN_LIFETIME.optional(),
+        JWT_REFRESH_EXPIRES_IN: TOKEN_LIFETIME.optional(),
         DATABASE_URL: Joi.string().required(),
         LOG_LEVEL: Joi.string()
           .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')

@@ -149,7 +149,7 @@ Validated at startup:
 
 Optional:
 
-- `JWT_REFRESH_SECRET`, `JWT_ACCESS_EXPIRES_IN` (default `15m`), `JWT_REFRESH_EXPIRES_IN` (default `7d`)
+- `JWT_REFRESH_SECRET` (at least 16 characters), `JWT_ACCESS_EXPIRES_IN` (default `15m`), `JWT_REFRESH_EXPIRES_IN` (default `7d`). Lifetimes need a unit, e.g. `15m`, `7d`, `2 hours`; the app refuses to start with an invalid one
 - `LOG_LEVEL` (default `debug` in development, `info` in production, `silent` in test)
 - `THROTTLE_TTL` / `THROTTLE_LIMIT`: global rate limit (default 100 requests per 60 s)
 - `BCRYPT_ROUNDS` (default `10`)
@@ -181,7 +181,9 @@ Optional:
 - The Docker image is multi-stage: it contains only compiled code and
   production dependencies, runs as a non-root user, applies migrations
   before starting, and has a health check on `/v1/health`.
-- Swagger and detailed validation messages are disabled.
+- Swagger is disabled. Validation errors still say which field is wrong
+  and why, so clients can show it; other errors never expose internal
+  details (unexpected ones return a generic 500).
 
 ## Features
 

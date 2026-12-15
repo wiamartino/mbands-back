@@ -93,8 +93,10 @@ async function bootstrap() {
   // Global exception filter
   // Database errors (e.g. duplicate names) map to 4xx instead of a bare 500
   app.useGlobalFilters(
-    new DatabaseExceptionFilter(),
+    // Order matters: Nest checks the last one first, so database errors
+    // reach DatabaseExceptionFilter before the catch-all
     new HttpExceptionFilter(),
+    new DatabaseExceptionFilter(),
   );
 
   // Global validation pipe
@@ -103,7 +105,8 @@ async function bootstrap() {
       whitelist: true, // Strip properties that do not have decorators
       forbidNonWhitelisted: true, // Throw an error if non-whitelisted properties are found
       transform: true, // Automatically transform payloads to be objects typed according to their DTO classes
-      disableErrorMessages: process.env.NODE_ENV === 'production', // Disable detailed error messages in production
+      // Validation messages stay on in production: they name the field and
+      // the rule (as the API docs do), which clients need to show the user
     }),
   );
 
