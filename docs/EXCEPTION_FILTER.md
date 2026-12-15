@@ -2,7 +2,7 @@
 
 ## Overview
 
-The **HttpExceptionFilter** is a global exception handler that intercepts all `HttpException` thrown in your NestJS application and provides consistent, secure error responses.
+The **HttpExceptionFilter** is a global exception handler that catches every error in the application and gives it the same response format, without exposing internal details.
 
 ## Features
 
@@ -29,7 +29,9 @@ cause become 4xx; anything else stays 500 without SQL or driver details:
 Both filters are registered in `src/main.ts`:
 
 ```typescript
-app.useGlobalFilters(new DatabaseExceptionFilter(), new HttpExceptionFilter());
+// Order matters: Nest checks the last registered filter first, so database
+// errors reach DatabaseExceptionFilter before the catch-all
+app.useGlobalFilters(new HttpExceptionFilter(), new DatabaseExceptionFilter());
 ```
 
 ## Error Response Format
@@ -135,33 +137,20 @@ Tests cover:
 - ✅ Timestamp inclusion
 - ✅ Logging behavior
 
-## Integration with Other Exceptions
+## What it catches
 
-This filter only catches `HttpException` and its subclasses:
+The filter has `@Catch()` with no arguments, so it handles everything the
+more specific `DatabaseExceptionFilter` doesn't:
 
-- ✅ `BadRequestException`
-- ✅ `UnauthorizedException`
-- ✅ `ForbiddenException`
-- ✅ `NotFoundException`
-- ✅ `ConflictException`
-- ✅ Custom exceptions extending `HttpException`
+| Error | Status | Message |
+|---|---|---|
+| `HttpException` and subclasses (`BadRequestException`, `NotFoundException`, ...) | its status | its message |
+| Client errors from Express middleware marked safe to show (`expose: true`), e.g. body-parser's 413 for a body over 100 KB or 400 for malformed JSON | their status | their message |
+| Anything else (bugs, unexpected library errors) | 500 | `Internal server error`; the details and stack go to the log only |
 
-### For Other Exception Types
-
-For runtime errors and non-HTTP exceptions, NestJS provides the `AllExceptionsFilter` base class. To handle all exceptions:
-
-```typescript
-import { Catch, ArgumentsHost, HttpStatus } from '@nestjs/common';
-import { BaseExceptionFilter } from '@nestjs/core';
-
-@Catch()
-export class AllExceptionsFilter extends BaseExceptionFilter {
-  catch(exception: unknown, host: ArgumentsHost) {
-    // Handle ALL exceptions including non-HTTP ones
-    super.catch(exception, host);
-  }
-}
-```
+Validation errors keep their messages in production too: they name the
+field and the rule, which clients need in order to tell the user what to
+fix, and contain nothing the API docs don't already show.
 
 ## File Locations
 
@@ -182,8 +171,8 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   
-  // Register the global filter
-  app.useGlobalFilters(new HttpExceptionFilter());
+  // Register the global filters; the catch-all first (see above)
+  app.useGlobalFilters(new HttpExceptionFilter(), new DatabaseExceptionFilter());
   
   // ... rest of bootstrap
 }

@@ -37,8 +37,10 @@ describe('Resources (e2e)', () => {
     // Same setup as main.ts
     app.setGlobalPrefix('v1');
     app.useGlobalFilters(
-      new DatabaseExceptionFilter(),
+      // Order matters: Nest checks the last one first, so database errors
+      // reach DatabaseExceptionFilter before the catch-all
       new HttpExceptionFilter(),
+      new DatabaseExceptionFilter(),
     );
     app.useGlobalPipes(
       new ValidationPipe({
