@@ -14,7 +14,7 @@ process.env.JWT_SECRET =
 // Default local DB url if not provided
 process.env.DATABASE_URL =
   process.env.DATABASE_URL ||
-  'postgres://postgres:postgres@localhost:5432/mbands_test';
+  'postgres://postgres:postgres@localhost:5433/mbands_test';
 
 // Frontend URL default
 process.env.FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';

@@ -20,8 +20,10 @@ COPY package*.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 
-# Run as an unprivileged user; certs are mounted at runtime, never baked in
-RUN addgroup -S appgroup && adduser -S -G appgroup appuser \
+# Run as an unprivileged user with a fixed ID (10001), so a mounted
+# certificate key can be made readable to it; certs are mounted at runtime,
+# never baked in
+RUN addgroup -S -g 10001 appgroup && adduser -S -u 10001 -G appgroup appuser \
   && mkdir -p /app/certs && chown -R appuser:appgroup /app
 USER appuser
 
