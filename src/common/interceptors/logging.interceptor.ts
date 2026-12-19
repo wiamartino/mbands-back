@@ -1,3 +1,6 @@
+import { QueryFailedError } from 'typeorm';
+import { mapDatabaseError } from '../filters/database-exception.filter';
+import { describeException } from '../filters/http-exception.filter';
 import {
   Injectable,
   NestInterceptor,
@@ -90,13 +93,15 @@ export class LoggingInterceptor implements NestInterceptor {
       }),
       catchError((error) => {
         const duration = Date.now() - startTime;
-        // HTTP exceptions know their status. Other errors (e.g. database
-        // errors) get theirs from an exception filter later, so it is not
-        // known here
-        const statusCode: number | undefined =
+        // HTTP exceptions know their status. A database error gets its
+        // status from DatabaseExceptionFilter later, so work out the same
+        // one here; anything else becomes a 500
+        const statusCode: number =
           typeof error?.getStatus === 'function'
             ? error.getStatus()
-            : error?.status;
+            : error instanceof QueryFailedError
+              ? mapDatabaseError(error).status
+              : describeException(error).status;
 
         const errorLog = {
           statusCode,
@@ -106,8 +111,8 @@ export class LoggingInterceptor implements NestInterceptor {
           message: error?.response?.message || error?.message,
         };
 
-        const logMessage = `← ${requestLog.method} ${requestLog.url} ${statusCode ?? 'error'} (+${duration}ms)`;
-        if (statusCode !== undefined && statusCode < 500) {
+        const logMessage = `← ${requestLog.method} ${requestLog.url} ${statusCode} (+${duration}ms)`;
+        if (statusCode < 500) {
           // Client errors (validation, auth, conflicts) are not server faults
           this.logger.warn({ msg: logMessage, ...errorLog });
         } else {

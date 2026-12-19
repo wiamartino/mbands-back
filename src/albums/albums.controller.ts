@@ -9,7 +9,6 @@ import {
   Delete,
   Query,
   UseGuards,
-  ParseIntPipe,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -21,6 +20,7 @@ import { RolesGuard } from '../auth/roles/roles.guard';
 import { RequireRole } from '../auth/roles/require-role.decorator';
 import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { ParseIdPipe } from '../common/int-range';
 
 @ApiTags('Albums')
 @ApiBearerAuth('access-token')
@@ -41,19 +41,22 @@ export class AlbumsController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
+  findOne(@Param('id', ParseIdPipe) id: number) {
     return this.albumsService.findOne(id);
   }
 
   @Get('/band/:id')
-  findB(@Param('id', ParseIntPipe) id: number) {
-    return this.albumsService.findByBandId(id);
+  findB(
+    @Param('id', ParseIdPipe) id: number,
+    @Query() pagination: PaginationQueryDto = new PaginationQueryDto(),
+  ) {
+    return this.albumsService.findByBandId(id, pagination);
   }
 
   @RequireRole(RoleName.Editor)
   @Patch(':id')
   update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseIdPipe) id: number,
     @Body() updateAlbumDto: UpdateAlbumDto,
   ) {
     return this.albumsService.update(id, updateAlbumDto);
@@ -62,7 +65,7 @@ export class AlbumsController {
   @RequireRole(RoleName.Admin)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+  async remove(@Param('id', ParseIdPipe) id: number): Promise<void> {
     await this.albumsService.remove(id);
   }
 }

@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { IsInt, IsOptional, Min, Max } from 'class-validator';
+import { INT_MAX } from '../int-range';
 
 /**
  * Optional optimistic-locking field for update requests. Send the `version`
@@ -16,5 +17,6 @@ export class VersionedUpdateDto {
   @IsInt()
   @Min(1)
   @IsOptional()
+  @Max(INT_MAX)
   readonly version?: number;
 }

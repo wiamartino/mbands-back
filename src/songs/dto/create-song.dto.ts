@@ -8,8 +8,10 @@ import {
   IsArray,
   IsUrl,
   Min,
+  Max,
 } from 'class-validator';
 import { Trim } from '../../common/transformers/trim';
+import { INT_MAX } from '../../common/int-range';
 
 export class CreateSongDto {
   @Trim()
@@ -20,16 +22,19 @@ export class CreateSongDto {
 
   @IsInt()
   @IsPositive()
+  @Max(INT_MAX)
   readonly bandId: number;
 
   @IsInt()
   @IsOptional()
   @IsPositive()
+  @Max(INT_MAX)
   readonly duration?: number;
 
   @IsInt()
   @IsOptional()
   @Min(1)
+  @Max(INT_MAX)
   readonly trackNumber?: number;
 
   @Trim()
@@ -47,5 +52,6 @@ export class CreateSongDto {
   @IsInt({ each: true })
   @IsPositive({ each: true })
   @IsOptional()
+  @Max(INT_MAX, { each: true })
   readonly albumIds?: number[];
 }

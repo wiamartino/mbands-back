@@ -65,6 +65,13 @@ export class AlbumsService {
     bandId: number,
     pagination?: PaginationQueryDto,
   ): Promise<Album[]> {
+    // 404 for a band that does not exist, like the other band lookups
+    await findRelatedOrFail(
+      this.albumsRepository.manager,
+      Band,
+      bandId,
+      'Band',
+    );
     const { skip, take } = buildPaginationParams(pagination);
     return this.albumsRepository.find({
       where: { band: { id: bandId } },

@@ -8,9 +8,11 @@ import {
   Length,
   Min,
   IsPositive,
+  Max,
 } from 'class-validator';
 import { MaxCurrentYear } from '../../common/validators/max-current-year.validator';
 import { Trim } from '../../common/transformers/trim';
+import { INT_MAX } from '../../common/int-range';
 
 export class CreateBandDto {
   @Trim()
@@ -32,6 +34,7 @@ export class CreateBandDto {
 
   @IsInt()
   @IsPositive()
+  @Max(INT_MAX)
   readonly countryId: number;
 
   @IsBoolean()

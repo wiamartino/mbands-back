@@ -1,10 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import {
-  BadRequestException,
-  NotFoundException,
-  ParseIntPipe,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { ParseIdPipe } from '../common/int-range';
 import { BandsController } from './bands.controller';
 import { BandsService } from './bands.service';
 import { CreateBandDto } from './dto/create-band.dto';
@@ -167,11 +164,11 @@ describe('BandsController', () => {
       );
     });
 
-    it('should reject a non-numeric year with 400 (ParseIntPipe)', async () => {
-      const pipe = new ParseIntPipe();
-      await expect(
+    it('should reject a non-numeric year with 400 (ParseIdPipe)', () => {
+      const pipe = new ParseIdPipe();
+      expect(() =>
         pipe.transform('abc', { type: 'param', data: 'year' }),
-      ).rejects.toThrow(BadRequestException);
+      ).toThrow(BadRequestException);
     });
   });
 

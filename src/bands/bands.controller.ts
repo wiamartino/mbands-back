@@ -10,7 +10,6 @@ import {
   Delete,
   UseGuards,
   Query,
-  ParseIntPipe,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -22,6 +21,7 @@ import { RolesGuard } from '../auth/roles/roles.guard';
 import { RequireRole } from '../auth/roles/require-role.decorator';
 import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { ParseIdPipe } from '../common/int-range';
 
 @ApiTags('Bands')
 @ApiBearerAuth('access-token')
@@ -73,7 +73,7 @@ export class BandsController {
 
   @Get('year/:year')
   async findByYear(
-    @Param('year', ParseIntPipe) year: number,
+    @Param('year', ParseIdPipe) year: number,
     @Query() pagination: PaginationQueryDto = new PaginationQueryDto(),
   ) {
     return this.bandsService.findByYear(year, pagination);
@@ -88,14 +88,14 @@ export class BandsController {
   }
 
   @Get(':id')
-  async findOne(@Param('id', ParseIntPipe) id: number) {
+  async findOne(@Param('id', ParseIdPipe) id: number) {
     return this.bandsService.findOne(id);
   }
 
   @RequireRole(RoleName.Editor)
   @Patch(':id')
   async update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseIdPipe) id: number,
     @Body() updateBandDto: UpdateBandDto,
   ) {
     return this.bandsService.update(id, updateBandDto);
@@ -104,7 +104,7 @@ export class BandsController {
   @RequireRole(RoleName.Admin)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+  async remove(@Param('id', ParseIdPipe) id: number): Promise<void> {
     await this.bandsService.remove(id);
   }
 }

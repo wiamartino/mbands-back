@@ -6,6 +6,8 @@ import {
   IsNotEmpty,
   Length,
   Matches,
+  Max,
+  Min,
 } from 'class-validator';
 import { Trim } from '../../common/transformers/trim';
 
@@ -36,6 +38,8 @@ export class CreateCountryDto {
 
   @IsInt()
   @IsOptional()
+  @Min(0)
+  @Max(999)
   readonly numericCode?: number;
 
   @Trim()

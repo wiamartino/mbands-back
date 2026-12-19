@@ -84,9 +84,10 @@ describe('AlbumsController', () => {
       const mockAlbums = [{ id: 1, title: 'Album 1', bandId: 5 }];
       jest.spyOn(service, 'findByBandId').mockResolvedValue(mockAlbums as any);
 
-      const result = await controller.findB(5);
+      const pagination = { page: 2, limit: 50 };
+      const result = await controller.findB(5, pagination);
 
-      expect(service.findByBandId).toHaveBeenCalledWith(5);
+      expect(service.findByBandId).toHaveBeenCalledWith(5, pagination);
       expect(result).toEqual(mockAlbums);
     });
   });

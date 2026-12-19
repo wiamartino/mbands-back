@@ -9,7 +9,6 @@ import {
   Delete,
   Query,
   UseGuards,
-  ParseIntPipe,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -21,6 +20,7 @@ import { RolesGuard } from '../auth/roles/roles.guard';
 import { RequireRole } from '../auth/roles/require-role.decorator';
 import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { ParseIdPipe } from '../common/int-range';
 
 @ApiTags('Members')
 @ApiBearerAuth('access-token')
@@ -41,14 +41,14 @@ export class MembersController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
+  findOne(@Param('id', ParseIdPipe) id: number) {
     return this.membersService.findOne(id);
   }
 
   @RequireRole(RoleName.Editor)
   @Patch(':id')
   update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseIdPipe) id: number,
     @Body() updateMemberDto: UpdateMemberDto,
   ) {
     return this.membersService.update(id, updateMemberDto);
@@ -57,7 +57,7 @@ export class MembersController {
   @RequireRole(RoleName.Admin)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+  async remove(@Param('id', ParseIdPipe) id: number): Promise<void> {
     await this.membersService.remove(id);
   }
 }

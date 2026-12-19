@@ -16,6 +16,48 @@ const PG_NUMERIC_OUT_OF_RANGE = '22003';
 const PG_STRING_TOO_LONG = '22001';
 
 /**
+ * The response a database error becomes. Exported so the request log can
+ * record the status the client gets, before this filter sends it.
+ */
+export function mapDatabaseError(error: unknown): {
+  status: number;
+  message: string;
+  error: string;
+} {
+  const code =
+    error instanceof QueryFailedError
+      ? (error as QueryFailedError & { code?: string }).code
+      : undefined;
+  switch (code) {
+    case PG_UNIQUE_VIOLATION:
+      return {
+        status: HttpStatus.CONFLICT,
+        message: 'A record with these values already exists',
+        error: 'Conflict',
+      };
+    case PG_FOREIGN_KEY_VIOLATION:
+      return {
+        status: HttpStatus.CONFLICT,
+        message: 'The record is referenced by, or references, another record',
+        error: 'Conflict',
+      };
+    case PG_NUMERIC_OUT_OF_RANGE:
+    case PG_STRING_TOO_LONG:
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        message: 'A value is out of range for its field',
+        error: 'Bad Request',
+      };
+    default:
+      return {
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        message: 'Internal server error',
+        error: 'Internal Server Error',
+      };
+  }
+}
+
+/**
  * Database errors that a client can cause (a duplicate name, a value too
  * large for its column) become 4xx responses instead of a bare 500.
  * Anything else stays a 500, without leaking the SQL or driver message.
@@ -30,7 +72,7 @@ export class DatabaseExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
     const code = (exception as QueryFailedError & { code?: string }).code;
 
-    const { status, message, error } = this.map(code);
+    const { status, message, error } = mapDatabaseError(exception);
 
     const body: ErrorResponse = {
       statusCode: status,
@@ -51,39 +93,5 @@ export class DatabaseExceptionFilter implements ExceptionFilter {
     }
 
     response.status(status).json(body);
-  }
-
-  private map(code: string | undefined): {
-    status: number;
-    message: string;
-    error: string;
-  } {
-    switch (code) {
-      case PG_UNIQUE_VIOLATION:
-        return {
-          status: HttpStatus.CONFLICT,
-          message: 'A record with these values already exists',
-          error: 'Conflict',
-        };
-      case PG_FOREIGN_KEY_VIOLATION:
-        return {
-          status: HttpStatus.CONFLICT,
-          message: 'The record is referenced by, or references, another record',
-          error: 'Conflict',
-        };
-      case PG_NUMERIC_OUT_OF_RANGE:
-      case PG_STRING_TOO_LONG:
-        return {
-          status: HttpStatus.BAD_REQUEST,
-          message: 'A value is out of range for its field',
-          error: 'Bad Request',
-        };
-      default:
-        return {
-          status: HttpStatus.INTERNAL_SERVER_ERROR,
-          message: 'Internal server error',
-          error: 'Internal Server Error',
-        };
-    }
   }
 }
