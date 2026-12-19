@@ -3,7 +3,11 @@ import { Album } from '../albums/entities/album.entity';
 import { Song } from '../songs/entities/song.entity';
 import { Event } from '../events/entities/event.entity';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { BandsService } from './bands.service';
@@ -93,7 +97,7 @@ describe('BandsService', () => {
         genre: 'Rock',
         yearFormed: 2020,
       };
-      const mockCountry = { id: 1, name: 'USA' };
+      const mockCountry = { id: 1, name: 'USA', isActive: true };
       const mockBand = { id: 1, ...createBandDto, country: mockCountry };
 
       mockCountriesRepository.findOne.mockResolvedValue(mockCountry);
@@ -128,6 +132,22 @@ describe('BandsService', () => {
       await expect(service.create(createBandDto)).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('should refuse an inactive country', async () => {
+      mockCountriesRepository.findOne.mockResolvedValue({
+        id: 1,
+        isActive: false,
+      });
+      await expect(
+        service.create({
+          name: 'Test Band',
+          countryId: 1,
+          genre: 'Rock',
+          yearFormed: 2020,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockBandsRepository.save).not.toHaveBeenCalled();
     });
   });
 
@@ -168,7 +188,7 @@ describe('BandsService', () => {
 
   describe('update', () => {
     it('should resolve countryId into the country relation', async () => {
-      const mockCountry = { id: 2, name: 'UK' };
+      const mockCountry = { id: 2, name: 'UK', isActive: true };
       mockCountriesRepository.findOne.mockResolvedValue(mockCountry);
       mockBandsRepository.findOne.mockResolvedValueOnce({ id: 1, version: 3 });
       mockBandsRepository.update.mockResolvedValue({ affected: 1 });
@@ -179,6 +199,38 @@ describe('BandsService', () => {
       expect(mockBandsRepository.update).toHaveBeenCalledWith(
         { id: 1, version: 3 },
         { country: mockCountry },
+      );
+    });
+
+    it('should refuse moving a band to an inactive country', async () => {
+      mockCountriesRepository.findOne.mockResolvedValue({
+        id: 2,
+        isActive: false,
+      });
+      mockBandsRepository.findOne.mockResolvedValueOnce({
+        id: 1,
+        country: { id: 1 },
+      });
+      await expect(service.update(1, { countryId: 2 })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockBandsRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('should let a band keep its inactive country', async () => {
+      const inactive = { id: 2, isActive: false };
+      mockCountriesRepository.findOne.mockResolvedValue(inactive);
+      mockBandsRepository.findOne
+        .mockResolvedValueOnce({ id: 1, country: { id: 2 } })
+        .mockResolvedValueOnce({ id: 1, version: 3 });
+      mockBandsRepository.update.mockResolvedValue({ affected: 1 });
+      mockBandsRepository.findOneWithRelations.mockResolvedValue({ id: 1 });
+
+      await service.update(1, { countryId: 2, name: 'Renamed' });
+
+      expect(mockBandsRepository.update).toHaveBeenCalledWith(
+        { id: 1, version: 3 },
+        expect.objectContaining({ country: inactive }),
       );
     });
 

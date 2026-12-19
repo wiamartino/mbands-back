@@ -25,9 +25,10 @@ export class CountriesRepository extends Repository<Country> {
   /**
    * Find one active country with relations
    */
-  async findOneActive(id: number): Promise<Country | null> {
+  /** Active or not: lists and search hide inactive countries, lookups don't */
+  async findOneWithRelations(id: number): Promise<Country | null> {
     return this.findOne({
-      where: { id, isActive: true },
+      where: { id },
       relations: {
         bands: true,
         events: { band: true },

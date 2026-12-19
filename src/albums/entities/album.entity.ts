@@ -110,14 +110,14 @@ export class Album {
     description: 'Date when the album record was created',
     example: '2023-01-01T00:00:00.000Z',
   })
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
   @ApiProperty({
     description: 'Date when the album record was last updated',
     example: '2023-01-01T00:00:00.000Z',
   })
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 
   @ApiProperty({
@@ -125,7 +125,7 @@ export class Album {
     example: '2023-01-01T00:00:00.000Z',
     required: false,
   })
-  @DeleteDateColumn()
+  @DeleteDateColumn({ type: 'timestamptz' })
   deletedAt?: Date;
 
   @ApiProperty({

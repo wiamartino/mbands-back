@@ -4,7 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Event } from './entities/event.entity';
 import { Band } from '../bands/entities/band.entity';
 import { Country } from '../countries/entities/country.entity';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
@@ -69,7 +69,7 @@ describe('EventsService', () => {
       expect(mockRepository.create).toHaveBeenCalledWith({
         title: 'Test Event',
         description: 'Test Description',
-        date: '2023-06-15T20:00:00.000Z',
+        date: new Date('2023-06-15T20:00:00.000Z'),
         band,
       });
       expect(mockRepository.save).toHaveBeenCalledWith(mockEvent);
@@ -77,7 +77,7 @@ describe('EventsService', () => {
     });
 
     it('should resolve optional countryId', async () => {
-      const country = { id: 5 };
+      const country = { id: 5, isActive: true };
       mockRepository.manager.findOne
         .mockResolvedValueOnce({ id: 1 })
         .mockResolvedValueOnce(country);
@@ -98,6 +98,22 @@ describe('EventsService', () => {
       expect(mockRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({ country }),
       );
+    });
+
+    it('should refuse an inactive country', async () => {
+      mockRepository.manager.findOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce({ id: 5, isActive: false });
+      await expect(
+        service.create({
+          title: 'T',
+          description: 'D',
+          date: '2023-06-15',
+          bandId: 1,
+          countryId: 5,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepository.save).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException for unknown band', async () => {

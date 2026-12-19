@@ -6,7 +6,8 @@ import {
 import { CreateCountryDto } from './dto/create-country.dto';
 import { UpdateCountryDto } from './dto/update-country.dto';
 import { Country } from './entities/country.entity';
-import { UpdateResult } from 'typeorm';
+import { ILike, UpdateResult } from 'typeorm';
+import { escapeLike } from '../common/relations';
 import { Band } from '../bands/entities/band.entity';
 import { Event } from '../events/entities/event.entity';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
@@ -29,7 +30,7 @@ export class CountriesService {
   }
 
   async findOne(id: number): Promise<Country> {
-    const country = await this.countriesRepository.findOneActive(id);
+    const country = await this.countriesRepository.findOneWithRelations(id);
 
     if (!country) {
       throw new NotFoundException(`Country with ID ${id} not found`);
@@ -43,7 +44,7 @@ export class CountriesService {
       code.toUpperCase(),
     );
 
-    if (!country || !country.isActive) {
+    if (!country) {
       throw new NotFoundException(`Country with code ${code} not found`);
     }
 
@@ -56,7 +57,8 @@ export class CountriesService {
 
   async findByRegion(region: string): Promise<Country[]> {
     return this.countriesRepository.find({
-      where: { region, isActive: true },
+      // Case-insensitive, like the other searches
+      where: { region: ILike(escapeLike(region)), isActive: true },
       order: { name: 'ASC' },
     });
   }

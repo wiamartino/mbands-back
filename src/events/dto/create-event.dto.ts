@@ -14,6 +14,7 @@ import {
   Max,
 } from 'class-validator';
 import { Trim } from '../../common/transformers/trim';
+import { UtcIfNoOffset } from '../../common/transformers/utc-if-no-offset';
 
 export class CreateEventDto {
   @Trim()
@@ -27,6 +28,12 @@ export class CreateEventDto {
   @IsNotEmpty()
   readonly description: string;
 
+  /**
+   * Date and time of the event in ISO 8601, e.g. "2027-06-01T20:00:00-03:00".
+   * Without a timezone it is UTC; a date alone means midnight UTC.
+   * @example "2027-06-01T20:00:00Z"
+   */
+  @UtcIfNoOffset()
   @IsDateString({ strict: true })
   readonly date: string;
 
