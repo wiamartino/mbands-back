@@ -6,6 +6,7 @@ import { Event } from '../events/entities/event.entity';
 import { Country } from './entities/country.entity';
 import { NotFoundException } from '@nestjs/common';
 import { CountriesRepository } from './countries.repository';
+import { ILike } from 'typeorm';
 
 describe('CountriesService', () => {
   let service: CountriesService;
@@ -15,7 +16,7 @@ describe('CountriesService', () => {
     save: jest.fn(),
     find: jest.fn(),
     findOne: jest.fn(),
-    findOneActive: jest.fn(),
+    findOneWithRelations: jest.fn(),
     findAllActive: jest.fn(),
     findByName: jest.fn(),
     findByCode: jest.fn(),
@@ -71,18 +72,42 @@ describe('CountriesService', () => {
   describe('findOne', () => {
     it('should return a country when found', async () => {
       const country = { id: 1, name: 'Argentina', isActive: true };
-      mockCountriesRepository.findOneActive.mockResolvedValue(
+      mockCountriesRepository.findOneWithRelations.mockResolvedValue(
         country as Country,
       );
 
       expect(await service.findOne(1)).toEqual(country);
-      expect(mockCountriesRepository.findOneActive).toHaveBeenCalledWith(1);
+      expect(mockCountriesRepository.findOneWithRelations).toHaveBeenCalledWith(
+        1,
+      );
     });
 
     it('should throw NotFoundException when country not found', async () => {
-      mockCountriesRepository.findOneActive.mockResolvedValue(null);
+      mockCountriesRepository.findOneWithRelations.mockResolvedValue(null);
 
       await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('findOne (inactive)', () => {
+    it('returns an inactive country, so it can be reactivated', async () => {
+      const country = { id: 1, name: 'Argentina', isActive: false };
+      mockCountriesRepository.findOneWithRelations.mockResolvedValue(
+        country as Country,
+      );
+      await expect(service.findOne(1)).resolves.toEqual(country);
+    });
+  });
+
+  describe('findByRegion', () => {
+    it('matches the region case-insensitively', async () => {
+      mockCountriesRepository.find.mockResolvedValue([]);
+      await service.findByRegion('europe');
+      expect(mockCountriesRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { region: ILike('europe'), isActive: true },
+        }),
+      );
     });
   });
 

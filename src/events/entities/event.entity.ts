@@ -48,7 +48,7 @@ export class Event {
     description: 'Date and time of the event',
     example: '2023-06-15T20:00:00.000Z',
   })
-  @Column()
+  @Column({ type: 'timestamptz' })
   date: Date;
 
   @ApiProperty({
@@ -117,14 +117,14 @@ export class Event {
     description: 'Date when the event record was created',
     example: '2023-01-01T00:00:00.000Z',
   })
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
   @ApiProperty({
     description: 'Date when the event record was last updated',
     example: '2023-01-01T00:00:00.000Z',
   })
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 
   @ApiProperty({
@@ -132,7 +132,7 @@ export class Event {
     example: '2023-01-01T00:00:00.000Z',
     required: false,
   })
-  @DeleteDateColumn()
+  @DeleteDateColumn({ type: 'timestamptz' })
   deletedAt?: Date;
 
   @ApiProperty({

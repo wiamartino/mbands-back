@@ -4,6 +4,7 @@ import { UpdateBandDto } from './dto/update-band.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Band } from './entities/band.entity';
 import { Country } from '../countries/entities/country.entity';
+import { assertCountryAcceptsNew } from '../countries/country-rules';
 import { Repository, UpdateResult } from 'typeorm';
 import { idempotentSoftDelete } from '../common/soft-delete';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
@@ -39,6 +40,7 @@ export class BandsService {
   async create(createBandDto: CreateBandDto): Promise<Band> {
     const { countryId, ...fields } = createBandDto;
     const country = await this.findCountryOrFail(countryId);
+    assertCountryAcceptsNew(country);
 
     const band = this.bandsRepository.create({ ...fields, country });
     return this.bandsRepository.save(band);
@@ -61,7 +63,18 @@ export class BandsService {
     const { countryId, version, ...fields } = updateBandDto;
     const changes: Record<string, unknown> = definedOnly(fields);
     if (countryId !== undefined) {
-      changes.country = await this.findCountryOrFail(countryId);
+      const country = await this.findCountryOrFail(countryId);
+      if (!country.isActive) {
+        const current = await this.bandsRepository.findOne({
+          where: { id },
+          relations: { country: true },
+        });
+        if (!current) {
+          throw new NotFoundException('Band not found');
+        }
+        assertCountryAcceptsNew(country, current.country?.id);
+      }
+      changes.country = country;
     }
 
     await optimisticUpdate(

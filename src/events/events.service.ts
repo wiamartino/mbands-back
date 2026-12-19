@@ -4,6 +4,7 @@ import { UpdateEventDto } from './dto/update-event.dto';
 import { Event } from './entities/event.entity';
 import { Band } from '../bands/entities/band.entity';
 import { Country } from '../countries/entities/country.entity';
+import { assertCountryAcceptsNew } from '../countries/country-rules';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, UpdateResult } from 'typeorm';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
@@ -19,11 +20,17 @@ export class EventsService {
     private readonly eventsRepository: Repository<Event>,
   ) {}
 
-  /** Turns bandId/countryId from the DTO into relation objects. */
-  private async resolveRelations(dto: {
-    bandId?: number;
-    countryId?: number;
-  }): Promise<{ band?: Band; country?: Country }> {
+  /**
+   * Turns bandId/countryId from the DTO into relation objects. eventId is
+   * the event being updated, if any (see assertCountryAcceptsNew).
+   */
+  private async resolveRelations(
+    dto: {
+      bandId?: number;
+      countryId?: number;
+    },
+    eventId?: number,
+  ): Promise<{ band?: Band; country?: Country }> {
     const manager = this.eventsRepository.manager;
     const relations: { band?: Band; country?: Country } = {};
     if (dto.bandId !== undefined) {
@@ -41,6 +48,19 @@ export class EventsService {
         dto.countryId,
         'Country',
       );
+      if (!relations.country.isActive) {
+        const current =
+          eventId === undefined
+            ? null
+            : await manager.findOne(Event, {
+                where: { id: eventId },
+                relations: { country: true },
+              });
+        if (eventId !== undefined && !current) {
+          throw new NotFoundException('Event not found');
+        }
+        assertCountryAcceptsNew(relations.country, current?.country?.id);
+      }
     }
     return relations;
   }
@@ -50,6 +70,8 @@ export class EventsService {
     const relations = await this.resolveRelations({ bandId, countryId });
     const event = this.eventsRepository.create({
       ...fields,
+      // A Date, so the response shows the stored UTC time, as GET does
+      date: new Date(fields.date),
       ...relations,
     } as any);
     return this.eventsRepository.save(event as unknown as Event);
@@ -81,7 +103,7 @@ export class EventsService {
     const { bandId, countryId, version, ...fields } = updateEventDto;
     const changes: Record<string, unknown> = {
       ...definedOnly(fields),
-      ...(await this.resolveRelations({ bandId, countryId })),
+      ...(await this.resolveRelations({ bandId, countryId }, id)),
     };
 
     await optimisticUpdate(

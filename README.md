@@ -134,6 +134,11 @@ After changing an entity, generate a migration and commit it:
 npm run migration:generate -- src/migrations/DescribeTheChange
 ```
 
+The `TimestampsWithTimeZone` migration converts existing timestamps on the
+assumption that they were written in UTC, which is how the Docker image
+runs. If the app ran with another `TZ` before it, those older values will
+be off by that offset.
+
 Connection pool settings are described in
 [docs/DATABASE_POOL_CONFIG.md](docs/DATABASE_POOL_CONFIG.md).
 
@@ -203,6 +208,14 @@ Optional:
   safe. Deleting a band also deletes its members, albums, songs and events.
   Names of deleted bands and countries can be used again. A country still used by bands or
   events cannot be deleted (409); deactivate it instead.
+- Inactive countries (`PATCH /v1/countries/:id/deactivate`) are hidden from
+  lists and searches but can still be read by ID or code, and reactivated
+  with `PATCH /v1/countries/:id` and `{ "isActive": true }`. Their existing
+  bands and events keep working and can be edited; new bands and events,
+  or moving one into an inactive country, get a 400.
+- Times: every timestamp is stored with its time zone and returned in UTC
+  (`...Z`), whatever time zone the server runs in. An event `date` without
+  an offset is read as UTC; a date alone means midnight UTC.
 - Consistency: a song can only be on albums of its own band, and a member's
   `leaveDate` cannot be before their `joinDate` (400). Dates must exist
   (`2026-02-30` is rejected).
