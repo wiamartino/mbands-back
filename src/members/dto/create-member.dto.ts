@@ -13,6 +13,7 @@ import {
 import { Trim } from '../../common/transformers/trim';
 import { INT_MAX } from '../../common/int-range';
 import { NotFutureDate } from '../../common/validators/not-future-date.validator';
+import { IsOptionalNotNull } from '../../common/validators/optional-not-null';
 
 export class CreateMemberDto {
   @Trim()
@@ -40,7 +41,7 @@ export class CreateMemberDto {
   readonly leaveDate?: string;
 
   @IsBoolean()
-  @IsOptional()
+  @IsOptionalNotNull()
   readonly isActive?: boolean;
 
   @Trim()

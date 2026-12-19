@@ -13,6 +13,7 @@ import {
 import { MaxCurrentYear } from '../../common/validators/max-current-year.validator';
 import { Trim } from '../../common/transformers/trim';
 import { INT_MAX } from '../../common/int-range';
+import { IsOptionalNotNull } from '../../common/validators/optional-not-null';
 
 export class CreateBandDto {
   @Trim()
@@ -38,7 +39,7 @@ export class CreateBandDto {
   readonly countryId: number;
 
   @IsBoolean()
-  @IsOptional()
+  @IsOptionalNotNull()
   readonly active?: boolean;
 
   @Trim()

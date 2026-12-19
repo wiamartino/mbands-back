@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   EntityManager,
   EntityTarget,
@@ -11,12 +11,22 @@ import {
  * Loads a related entity by id (e.g. the Band behind a `bandId` in a DTO)
  * and throws 404 instead of letting the insert fail on a NOT NULL / FK error.
  */
+/** Refuses a missing ID before it reaches a query (see findRelatedOrFail) */
+export function assertId(id: unknown, label: string): asserts id is number {
+  if (typeof id !== 'number' || !Number.isInteger(id)) {
+    throw new BadRequestException(`${label} ID is required`);
+  }
+}
+
 export async function findRelatedOrFail<T extends ObjectLiteral>(
   manager: EntityManager,
   entity: EntityTarget<T>,
   id: number,
   label: string,
 ): Promise<T> {
+  // TypeORM drops a `where` condition that is null or undefined, so
+  // findOne would return an arbitrary row instead of nothing
+  assertId(id, label);
   const found = await manager.findOne(entity, { where: { id } as any });
   if (!found) {
     throw new NotFoundException(`${label} with ID ${id} not found`);
@@ -34,6 +44,7 @@ export async function findManyRelatedOrFail<T extends ObjectLiteral>(
   label: string,
   relations?: FindOptionsRelations<T>,
 ): Promise<T[]> {
+  ids.forEach((id) => assertId(id, label));
   const unique = [...new Set(ids)];
   if (unique.length === 0) {
     return [];

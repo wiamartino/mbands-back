@@ -27,12 +27,12 @@ export class EventsService {
   private async resolveRelations(
     dto: {
       bandId?: number;
-      countryId?: number;
+      countryId?: number | null;
     },
     eventId?: number,
-  ): Promise<{ band?: Band; country?: Country }> {
+  ): Promise<{ band?: Band; country?: Country | null }> {
     const manager = this.eventsRepository.manager;
-    const relations: { band?: Band; country?: Country } = {};
+    const relations: { band?: Band; country?: Country | null } = {};
     if (dto.bandId !== undefined) {
       relations.band = await findRelatedOrFail(
         manager,
@@ -41,7 +41,10 @@ export class EventsService {
         'Band',
       );
     }
-    if (dto.countryId !== undefined) {
+    if (dto.countryId === null) {
+      // The country is optional: null removes it
+      relations.country = null;
+    } else if (dto.countryId !== undefined) {
       relations.country = await findRelatedOrFail(
         manager,
         Country,

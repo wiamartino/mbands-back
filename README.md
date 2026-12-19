@@ -208,6 +208,9 @@ Optional:
   safe. Deleting a band also deletes its members, albums, songs and events.
   Names of deleted bands and countries can be used again. A country still used by bands or
   events cannot be deleted (409); deactivate it instead.
+- Updates (`PATCH`) change only the fields sent. `null` clears an optional
+  field (for example a band's `website`, a member's `leaveDate`, or an
+  event's `countryId`); for a required field it is a 400.
 - Inactive countries (`PATCH /v1/countries/:id/deactivate`) are hidden from
   lists and searches but can still be read by ID or code, and reactivated
   with `PATCH /v1/countries/:id` and `{ "isActive": true }`. Their existing

@@ -116,6 +116,25 @@ describe('EventsService', () => {
       expect(mockRepository.save).not.toHaveBeenCalled();
     });
 
+    it('should create an event without a country for countryId null', async () => {
+      mockRepository.manager.findOne.mockResolvedValueOnce({ id: 1 });
+      mockRepository.create.mockReturnValue({});
+      mockRepository.save.mockResolvedValue({});
+
+      await service.create({
+        title: 'T',
+        description: 'D',
+        date: '2023-06-15',
+        bandId: 1,
+        countryId: null,
+      });
+
+      expect(mockRepository.manager.findOne).toHaveBeenCalledTimes(1);
+      expect(mockRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ country: null }),
+      );
+    });
+
     it('should throw NotFoundException for unknown band', async () => {
       mockRepository.manager.findOne.mockResolvedValue(null);
       await expect(

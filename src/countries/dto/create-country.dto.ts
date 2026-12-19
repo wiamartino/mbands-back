@@ -10,6 +10,7 @@ import {
   Min,
 } from 'class-validator';
 import { Trim } from '../../common/transformers/trim';
+import { IsOptionalNotNull } from '../../common/validators/optional-not-null';
 
 export class CreateCountryDto {
   @Trim()
@@ -55,6 +56,6 @@ export class CreateCountryDto {
   readonly subregion?: string;
 
   @IsBoolean()
-  @IsOptional()
+  @IsOptionalNotNull()
   readonly isActive?: boolean;
 }

@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Band } from './entities/band.entity';
 import { Country } from '../countries/entities/country.entity';
 import { assertCountryAcceptsNew } from '../countries/country-rules';
+import { assertId } from '../common/relations';
 import { Repository, UpdateResult } from 'typeorm';
 import { idempotentSoftDelete } from '../common/soft-delete';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
@@ -28,6 +29,7 @@ export class BandsService {
   ) {}
 
   private async findCountryOrFail(countryId: number): Promise<Country> {
+    assertId(countryId, 'Country');
     const country = await this.countriesRepository.findOne({
       where: { id: countryId },
     });
