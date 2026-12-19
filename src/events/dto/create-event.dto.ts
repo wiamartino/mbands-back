@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import { Trim } from '../../common/transformers/trim';
 import { UtcIfNoOffset } from '../../common/transformers/utc-if-no-offset';
+import { INT_MAX } from '../../common/int-range';
 
 export class CreateEventDto {
   @Trim()
@@ -39,6 +40,7 @@ export class CreateEventDto {
 
   @IsInt()
   @IsPositive()
+  @Max(INT_MAX)
   readonly bandId: number;
 
   // @IsIn, not @IsEnum: @IsEnum lists no values in its message for an array
@@ -61,6 +63,7 @@ export class CreateEventDto {
   @IsInt()
   @IsOptional()
   @IsPositive()
+  @Max(INT_MAX)
   readonly countryId?: number;
 
   @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })

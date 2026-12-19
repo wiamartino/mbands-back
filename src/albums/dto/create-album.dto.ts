@@ -8,8 +8,10 @@ import {
   IsDateString,
   IsUrl,
   Min,
+  Max,
 } from 'class-validator';
 import { Trim } from '../../common/transformers/trim';
+import { INT_MAX } from '../../common/int-range';
 
 export class CreateAlbumDto {
   @Trim()
@@ -20,6 +22,7 @@ export class CreateAlbumDto {
 
   @IsInt()
   @IsPositive()
+  @Max(INT_MAX)
   readonly bandId: number;
 
   @IsDateString({ strict: true })
@@ -64,5 +67,6 @@ export class CreateAlbumDto {
   @IsInt()
   @IsOptional()
   @Min(1)
+  @Max(INT_MAX)
   readonly totalTracks?: number;
 }

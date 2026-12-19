@@ -54,9 +54,10 @@ server errors as errors, marked `[ERROR]`:
 ← GET /v1/bands 500 (+40ms) [ERROR]        (error)
 ```
 
-Errors that are not HTTP exceptions (e.g. database errors) get their status
-from an exception filter after the interceptor runs, so they are logged as
-`error` with the status shown as `error` instead of a number.
+Errors that are not HTTP exceptions are logged with the status their
+exception filter will send. A database error the client caused, such as a
+duplicate name, is logged as a 409 or 400 warning without a stack trace;
+any other error is a 500, logged as an error with its stack.
 
 ## Configuration
 
@@ -113,7 +114,7 @@ async function bootstrap() {
 
 ```
 [HTTP] → GET /api/bands/999
-[HTTP] ← GET /api/bands/999 500 (+45ms) [ERROR]
+[HTTP] ← GET /v1/bands/999 500 (+45ms) [ERROR]
   error: "Database connection failed"
 ```
 

@@ -149,6 +149,24 @@ describe('AlbumsService', () => {
     );
   });
 
+  describe('findByBandId', () => {
+    it('pages the albums of an existing band', async () => {
+      mockAlbumsRepository.manager.findOne.mockResolvedValue({ id: 5 });
+      mockAlbumsRepository.find.mockResolvedValue([]);
+      await service.findByBandId(5, { page: 3, limit: 20 });
+      expect(mockAlbumsRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({ skip: 40, take: 20 }),
+      );
+    });
+
+    it('returns 404 for a band that does not exist', async () => {
+      mockAlbumsRepository.manager.findOne.mockResolvedValue(null);
+      await expect(service.findByBandId(999)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('changing the band', () => {
     it('is refused while the album has songs of its current band', async () => {
       mockAlbumsRepository.manager.findOne.mockResolvedValue({ id: 7 });

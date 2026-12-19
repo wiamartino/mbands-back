@@ -38,7 +38,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
-    const { status, message, error } = describe(exception);
+    const { status, message, error } = describeException(exception);
 
     const errorResponse: ErrorResponse = {
       statusCode: status,
@@ -65,7 +65,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
   }
 }
 
-function describe(exception: unknown): {
+/** The response an error becomes; also used by the request log */
+export function describeException(exception: unknown): {
   status: number;
   message: string | string[];
   error?: string;

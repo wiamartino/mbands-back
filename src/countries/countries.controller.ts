@@ -9,7 +9,6 @@ import {
   Delete,
   Query,
   UseGuards,
-  ParseIntPipe,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -21,6 +20,7 @@ import { RolesGuard } from '../auth/roles/roles.guard';
 import { RequireRole } from '../auth/roles/require-role.decorator';
 import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { ParseIdPipe } from '../common/int-range';
 
 @ApiTags('Countries')
 @ApiBearerAuth('access-token')
@@ -56,14 +56,14 @@ export class CountriesController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
+  findOne(@Param('id', ParseIdPipe) id: number) {
     return this.countriesService.findOne(id);
   }
 
   @RequireRole(RoleName.Admin)
   @Patch(':id')
   update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseIdPipe) id: number,
     @Body() updateCountryDto: UpdateCountryDto,
   ) {
     return this.countriesService.update(id, updateCountryDto);
@@ -72,13 +72,13 @@ export class CountriesController {
   @RequireRole(RoleName.Admin)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+  async remove(@Param('id', ParseIdPipe) id: number): Promise<void> {
     await this.countriesService.remove(id);
   }
 
   @RequireRole(RoleName.Admin)
   @Patch(':id/deactivate')
-  softRemove(@Param('id', ParseIntPipe) id: number) {
+  softRemove(@Param('id', ParseIdPipe) id: number) {
     return this.countriesService.softRemove(id);
   }
 }

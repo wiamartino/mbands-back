@@ -1,6 +1,7 @@
 import { ExecutionContext, CallHandler, Logger } from '@nestjs/common';
 import { LoggingInterceptor } from './logging.interceptor';
 import { of, throwError } from 'rxjs';
+import { QueryFailedError } from 'typeorm';
 import {
   BadRequestException,
   InternalServerErrorException,
@@ -302,6 +303,45 @@ describe('LoggingInterceptor', () => {
         error: () => {
           expect(errorSpy.mock.calls[0][0].msg).toContain('500');
           expect(errorSpy.mock.calls[0][0].msg).toContain('[ERROR]');
+          done();
+        },
+      });
+    });
+
+    it('should log a database conflict as a 409 warning, without a stack', (done) => {
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn');
+      const errorSpy = jest.spyOn(Logger.prototype, 'error');
+      const duplicate = Object.assign(
+        new QueryFailedError('INSERT', [], new Error('duplicate key')),
+        { code: '23505' },
+      );
+      mockCallHandler.handle = jest
+        .fn()
+        .mockReturnValue(throwError(() => duplicate));
+
+      interceptor.intercept(mockContext, mockCallHandler).subscribe({
+        error: () => {
+          expect(errorSpy).not.toHaveBeenCalled();
+          expect(warnSpy.mock.calls[0][0].msg).toContain(' 409 ');
+          expect(warnSpy.mock.calls[0][0]).not.toHaveProperty('stack');
+          done();
+        },
+      });
+    });
+
+    it('should log an unknown database error as a 500 error', (done) => {
+      const errorSpy = jest.spyOn(Logger.prototype, 'error');
+      mockCallHandler.handle = jest
+        .fn()
+        .mockReturnValue(
+          throwError(
+            () => new QueryFailedError('SELECT', [], new Error('broken')),
+          ),
+        );
+
+      interceptor.intercept(mockContext, mockCallHandler).subscribe({
+        error: () => {
+          expect(errorSpy.mock.calls[0][0].msg).toContain(' 500 ');
           done();
         },
       });
