@@ -1,6 +1,5 @@
 import {
   IsString,
-  IsDateString,
   IsInt,
   IsOptional,
   IsNotEmpty,
@@ -17,6 +16,7 @@ import { Trim } from '../../common/transformers/trim';
 import { UtcIfNoOffset } from '../../common/transformers/utc-if-no-offset';
 import { INT_MAX } from '../../common/int-range';
 import { IsOptionalNotNull } from '../../common/validators/optional-not-null';
+import { IsIsoDate } from '../../common/validators/iso-date.validator';
 
 export class CreateEventDto {
   @Trim()
@@ -36,7 +36,7 @@ export class CreateEventDto {
    * @example "2027-06-01T20:00:00Z"
    */
   @UtcIfNoOffset()
-  @IsDateString({ strict: true })
+  @IsIsoDate()
   readonly date: string;
 
   @IsInt()

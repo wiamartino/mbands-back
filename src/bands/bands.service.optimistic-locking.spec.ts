@@ -68,6 +68,11 @@ describe('BandsService - Optimistic Locking', () => {
 
     bandsService = module.get<BandsService>(BandsService);
     bandsRepository = module.get<BandsRepository>(BandsRepository);
+    // Transactions run on the same mocked repository
+    (bandsRepository as any).manager = {
+      transaction: (work: (m: unknown) => unknown) =>
+        work({ getRepository: () => bandsRepository }),
+    };
   });
 
   describe('update with optimistic locking', () => {

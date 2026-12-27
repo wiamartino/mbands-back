@@ -24,6 +24,8 @@ cause become 4xx; anything else stays 500 without SQL or driver details:
 | `23505` | unique violation (e.g. duplicate band name) | 409 |
 | `23503` | foreign-key violation | 409 |
 | `22003`, `22001` | value out of range / too long for its column | 400 |
+| `22021` | text with a character it can't store (NUL) | 400 |
+| `40P01` | deadlock with another request; safe to retry | 409 |
 | other | | 500 |
 
 Both filters are registered in `src/main.ts`:

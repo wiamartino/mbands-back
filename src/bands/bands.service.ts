@@ -1,12 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateBandDto } from './dto/create-band.dto';
 import { UpdateBandDto } from './dto/update-band.dto';
-import { InjectRepository } from '@nestjs/typeorm';
 import { Band } from './entities/band.entity';
 import { Country } from '../countries/entities/country.entity';
 import { assertCountryAcceptsNew } from '../countries/country-rules';
-import { assertId } from '../common/relations';
-import { Repository, UpdateResult } from 'typeorm';
+import { findRelatedOrFail } from '../common/relations';
+import { UpdateResult } from 'typeorm';
 import { idempotentSoftDelete } from '../common/soft-delete';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { buildPaginationParams } from '../common/pagination';
@@ -22,30 +21,23 @@ const BAND_CHILDREN = [Member, Album, Song, Event] as const;
 
 @Injectable()
 export class BandsService {
-  constructor(
-    private readonly bandsRepository: BandsRepository,
-    @InjectRepository(Country)
-    private readonly countriesRepository: Repository<Country>,
-  ) {}
-
-  private async findCountryOrFail(countryId: number): Promise<Country> {
-    assertId(countryId, 'Country');
-    const country = await this.countriesRepository.findOne({
-      where: { id: countryId },
-    });
-    if (!country) {
-      throw new NotFoundException(`Country with ID ${countryId} not found`);
-    }
-    return country;
-  }
+  constructor(private readonly bandsRepository: BandsRepository) {}
 
   async create(createBandDto: CreateBandDto): Promise<Band> {
     const { countryId, ...fields } = createBandDto;
-    const country = await this.findCountryOrFail(countryId);
-    assertCountryAcceptsNew(country);
+    return this.bandsRepository.manager.transaction(async (manager) => {
+      const country = await findRelatedOrFail(
+        manager,
+        Country,
+        countryId,
+        'Country',
+        { lock: true },
+      );
+      assertCountryAcceptsNew(country);
 
-    const band = this.bandsRepository.create({ ...fields, country });
-    return this.bandsRepository.save(band);
+      const bands = manager.getRepository(Band);
+      return bands.save(bands.create({ ...fields, country }));
+    });
   }
 
   async findAll(pagination?: PaginationQueryDto): Promise<Band[]> {
@@ -64,28 +56,36 @@ export class BandsService {
   async update(id: number, updateBandDto: UpdateBandDto): Promise<Band> {
     const { countryId, version, ...fields } = updateBandDto;
     const changes: Record<string, unknown> = definedOnly(fields);
-    if (countryId !== undefined) {
-      const country = await this.findCountryOrFail(countryId);
-      if (!country.isActive) {
-        const current = await this.bandsRepository.findOne({
-          where: { id },
-          relations: { country: true },
-        });
-        if (!current) {
-          throw new NotFoundException('Band not found');
+    await this.bandsRepository.manager.transaction(async (manager) => {
+      if (countryId !== undefined) {
+        const country = await findRelatedOrFail(
+          manager,
+          Country,
+          countryId,
+          'Country',
+          { lock: true },
+        );
+        if (!country.isActive) {
+          const current = await manager.findOne(Band, {
+            where: { id },
+            relations: { country: true },
+          });
+          if (!current) {
+            throw new NotFoundException('Band not found');
+          }
+          assertCountryAcceptsNew(country, current.country?.id);
         }
-        assertCountryAcceptsNew(country, current.country?.id);
+        changes.country = country;
       }
-      changes.country = country;
-    }
 
-    await optimisticUpdate(
-      this.bandsRepository as unknown as Repository<Band>,
-      id,
-      changes,
-      'Band',
-      version,
-    );
+      await optimisticUpdate(
+        manager.getRepository(Band),
+        id,
+        changes,
+        'Band',
+        version,
+      );
+    });
     return this.findOne(id);
   }
 

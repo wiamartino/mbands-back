@@ -41,6 +41,11 @@ describe('SongsService', () => {
       getRepositoryToken(Song),
     ) as jest.Mocked<Repository<Song>>;
     manager = repository.manager as any;
+    // Transactions run on the same mocked manager and repository
+    Object.assign(manager, {
+      transaction: (work: (m: unknown) => unknown) => work(manager),
+      getRepository: () => repository,
+    });
   });
 
   afterEach(() => jest.clearAllMocks());
@@ -69,7 +74,10 @@ describe('SongsService', () => {
     repository.save.mockResolvedValue(songEntity);
 
     const result = await service.create(dto);
-    expect(manager.findOne).toHaveBeenCalledWith(Band, { where: { id: 1 } });
+    expect(manager.findOne).toHaveBeenCalledWith(Band, {
+      where: { id: 1 },
+      lock: { mode: 'pessimistic_read' },
+    });
     expect(repository.create).toHaveBeenCalledWith({
       title: 'Test Title',
       band,

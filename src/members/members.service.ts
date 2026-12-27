@@ -51,14 +51,14 @@ export class MembersService {
   async create(createMemberDto: CreateMemberDto): Promise<Member> {
     const { bandId, ...fields } = createMemberDto;
     assertDatesInOrder(fields.joinDate, fields.leaveDate);
-    const band = await findRelatedOrFail(
-      this.membersRepository.manager,
-      Band,
-      bandId,
-      'Band',
-    );
-    const member = this.membersRepository.create({ ...fields, band } as any);
-    return this.membersRepository.save(member as unknown as Member);
+    return this.membersRepository.manager.transaction(async (manager) => {
+      const band = await findRelatedOrFail(manager, Band, bandId, 'Band', {
+        lock: true,
+      });
+      const members = manager.getRepository(Member);
+      const member = members.create({ ...fields, band } as any);
+      return members.save(member as unknown as Member);
+    });
   }
 
   async findAll(pagination?: PaginationQueryDto): Promise<Member[]> {
@@ -94,18 +94,17 @@ export class MembersService {
       fields.leaveDate !== undefined ? fields.leaveDate : existing.leaveDate,
     );
     const changes: Record<string, unknown> = definedOnly(fields);
-    if (bandId !== undefined) {
-      changes.band = await findRelatedOrFail(
-        this.membersRepository.manager,
-        Band,
-        bandId,
-        'Band',
-      );
-    }
+    await this.membersRepository.manager.transaction(async (manager) => {
+      if (bandId !== undefined) {
+        changes.band = await findRelatedOrFail(manager, Band, bandId, 'Band', {
+          lock: true,
+        });
+      }
 
-    if (Object.keys(changes).length > 0) {
-      await this.membersRepository.update(id, changes as any);
-    }
+      if (Object.keys(changes).length > 0) {
+        await manager.getRepository(Member).update(id, changes as any);
+      }
+    });
     return this.findOne(id);
   }
 

@@ -25,6 +25,15 @@ const mockAlbumsRepository = {
 describe('AlbumsService', () => {
   let service: AlbumsService;
 
+  // Transactions run on the same mocked manager and repository
+  beforeEach(() => {
+    Object.assign(mockAlbumsRepository.manager, {
+      transaction: (work: (m: unknown) => unknown) =>
+        work(mockAlbumsRepository.manager),
+      getRepository: () => mockAlbumsRepository,
+    });
+  });
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -57,6 +66,7 @@ describe('AlbumsService', () => {
     } as any);
     expect(mockAlbumsRepository.manager.findOne).toHaveBeenCalledWith(Band, {
       where: { id: 7 },
+      lock: { mode: 'pessimistic_read' },
     });
     expect(mockAlbumsRepository.create).toHaveBeenCalledWith({
       name: 'Test Album',

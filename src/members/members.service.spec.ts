@@ -22,6 +22,15 @@ describe('MembersService', () => {
     manager: { findOne: jest.fn(), find: jest.fn() },
   };
 
+  // Transactions run on the same mocked manager and repository
+  beforeEach(() => {
+    Object.assign(mockRepository.manager, {
+      transaction: (work: (m: unknown) => unknown) =>
+        work(mockRepository.manager),
+      getRepository: () => mockRepository,
+    });
+  });
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -63,6 +72,7 @@ describe('MembersService', () => {
 
       expect(mockRepository.manager.findOne).toHaveBeenCalledWith(Band, {
         where: { id: 1 },
+        lock: { mode: 'pessimistic_read' },
       });
       expect(mockRepository.create).toHaveBeenCalledWith(built);
       expect(mockRepository.save).toHaveBeenCalledWith(built);

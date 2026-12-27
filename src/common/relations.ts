@@ -7,10 +7,6 @@ import {
   ObjectLiteral,
 } from 'typeorm';
 
-/**
- * Loads a related entity by id (e.g. the Band behind a `bandId` in a DTO)
- * and throws 404 instead of letting the insert fail on a NOT NULL / FK error.
- */
 /** Refuses a missing ID before it reaches a query (see findRelatedOrFail) */
 export function assertId(id: unknown, label: string): asserts id is number {
   if (typeof id !== 'number' || !Number.isInteger(id)) {
@@ -18,16 +14,28 @@ export function assertId(id: unknown, label: string): asserts id is number {
   }
 }
 
+/**
+ * Loads a related entity by id (e.g. the Band behind a `bandId` in a DTO)
+ * and throws 404 instead of letting the insert fail on a NOT NULL / FK error.
+ *
+ * `lock` (inside a transaction only) keeps the row from being changed or
+ * soft-deleted until the transaction ends, so a record can't be attached to
+ * a parent that is being deleted.
+ */
 export async function findRelatedOrFail<T extends ObjectLiteral>(
   manager: EntityManager,
   entity: EntityTarget<T>,
   id: number,
   label: string,
+  { lock = false }: { lock?: boolean } = {},
 ): Promise<T> {
   // TypeORM drops a `where` condition that is null or undefined, so
   // findOne would return an arbitrary row instead of nothing
   assertId(id, label);
-  const found = await manager.findOne(entity, { where: { id } as any });
+  const found = await manager.findOne(entity, {
+    where: { id } as any,
+    ...(lock ? { lock: { mode: 'pessimistic_read' as const } } : {}),
+  });
   if (!found) {
     throw new NotFoundException(`${label} with ID ${id} not found`);
   }

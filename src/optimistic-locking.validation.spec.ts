@@ -18,6 +18,14 @@ import { DataSource, UpdateResult } from 'typeorm';
  * 2. Write Conflicts - When version mismatches occur
  * 3. Race Conditions - In concurrent update scenarios
  */
+/** Makes transactions run on the same mocked repository. */
+function runTransactionsOn(repository: unknown): void {
+  (repository as any).manager = {
+    transaction: (work: (m: unknown) => unknown) =>
+      work({ getRepository: () => repository }),
+  };
+}
+
 describe('Optimistic Locking Validation', () => {
   describe('Band Service - Optimistic Locking', () => {
     let service: BandsService;
@@ -77,6 +85,7 @@ describe('Optimistic Locking Validation', () => {
 
       service = module.get<BandsService>(BandsService);
       repository = module.get<BandsRepository>(BandsRepository);
+      runTransactionsOn(repository);
     });
 
     describe('Version Field Validation', () => {
@@ -330,6 +339,7 @@ describe('Optimistic Locking Validation', () => {
       }).compile();
 
       service = module.get<AlbumsService>(AlbumsService);
+      runTransactionsOn(repository);
     });
 
     it('should validate version on album update', async () => {
@@ -410,6 +420,7 @@ describe('Optimistic Locking Validation', () => {
       }).compile();
 
       service = module.get<EventsService>(EventsService);
+      runTransactionsOn(repository);
     });
 
     it('should validate version on event update', async () => {

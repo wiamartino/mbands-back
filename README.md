@@ -24,7 +24,8 @@ npm run user:role -- <username> admin
 docker compose exec app npm run user:role:prod -- <username> admin
 ```
 
-After that, admins manage roles through the API.
+After that, admins manage roles through the API. The last active admin
+cannot be demoted or deactivated there (409).
 
 ## Account and user endpoints
 
@@ -221,7 +222,8 @@ Optional:
   an offset is read as UTC; a date alone means midnight UTC.
 - Consistency: a song can only be on albums of its own band, and a member's
   `leaveDate` cannot be before their `joinDate` (400). Dates must exist
-  (`2026-02-30` is rejected).
+  (`2026-02-30` is rejected) and be written as `YYYY-MM-DD`, optionally with
+  a time (`2027-06-01T20:00:00Z`).
 - Logging: structured JSON logs (`nestjs-pino`); request bodies are logged
   with passwords and tokens redacted. See
   [docs/LOGGING_INTERCEPTOR.md](docs/LOGGING_INTERCEPTOR.md) and

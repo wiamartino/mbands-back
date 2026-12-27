@@ -32,7 +32,9 @@ describe('DatabaseExceptionFilter', () => {
     ['23503', HttpStatus.CONFLICT],
     ['22003', HttpStatus.BAD_REQUEST],
     ['22001', HttpStatus.BAD_REQUEST],
-    ['40P01', HttpStatus.INTERNAL_SERVER_ERROR],
+    ['22021', HttpStatus.BAD_REQUEST],
+    ['40P01', HttpStatus.CONFLICT],
+    ['53300', HttpStatus.INTERNAL_SERVER_ERROR],
     [undefined, HttpStatus.INTERNAL_SERVER_ERROR],
   ])('maps code %p to %p', (code, expected) => {
     filter.catch(dbError(code), host);

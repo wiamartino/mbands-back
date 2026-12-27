@@ -173,10 +173,14 @@ export class AuthService {
       );
     }
 
-    await this.userService.updatePassword(
+    const changed = await this.userService.updatePassword(
       userId,
       await this.hashPassword(dto.newPassword),
+      user.sessionVersion ?? 0,
     );
+    if (!changed) {
+      throw new UnauthorizedException('Please log in again');
+    }
     // Reload: the update moved sessionVersion on, and the new tokens must
     // carry the new value
     const updated = await this.userService.findById(userId);
@@ -219,11 +223,16 @@ export class AuthService {
   /** Issues a token pair for a new session (login, register, password change). */
   private async buildAuthResponse(user: User): Promise<AuthResponseDto> {
     const tokens = this.generateTokens(user);
-    await this.userService.startSession(
+    const started = await this.userService.startSession(
       user.userId,
       hashRefreshToken(tokens.refreshToken),
       tokens.refreshExpiresAt,
+      user.sessionVersion ?? 0,
     );
+    if (!started) {
+      // The password or account status changed while this was in progress
+      throw new UnauthorizedException('Please log in again');
+    }
     return this.toAuthResponse(user, tokens);
   }
 

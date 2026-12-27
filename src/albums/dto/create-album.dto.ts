@@ -5,13 +5,13 @@ import {
   IsNotEmpty,
   Length,
   IsPositive,
-  IsDateString,
   IsUrl,
   Min,
   Max,
 } from 'class-validator';
 import { Trim } from '../../common/transformers/trim';
 import { INT_MAX } from '../../common/int-range';
+import { IsIsoDate } from '../../common/validators/iso-date.validator';
 
 export class CreateAlbumDto {
   @Trim()
@@ -25,7 +25,7 @@ export class CreateAlbumDto {
   @Max(INT_MAX)
   readonly bandId: number;
 
-  @IsDateString({ strict: true })
+  @IsIsoDate()
   @IsOptional()
   readonly releaseDate?: string;
 

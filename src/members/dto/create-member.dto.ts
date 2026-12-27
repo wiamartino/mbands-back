@@ -6,7 +6,6 @@ import {
   Length,
   IsPositive,
   IsIn,
-  IsDateString,
   IsBoolean,
   Max,
 } from 'class-validator';
@@ -14,6 +13,7 @@ import { Trim } from '../../common/transformers/trim';
 import { INT_MAX } from '../../common/int-range';
 import { NotFutureDate } from '../../common/validators/not-future-date.validator';
 import { IsOptionalNotNull } from '../../common/validators/optional-not-null';
+import { IsIsoDate } from '../../common/validators/iso-date.validator';
 
 export class CreateMemberDto {
   @Trim()
@@ -31,12 +31,12 @@ export class CreateMemberDto {
   @Max(INT_MAX)
   readonly bandId: number;
 
-  @IsDateString({ strict: true })
+  @IsIsoDate()
   @NotFutureDate()
   @IsOptional()
   readonly joinDate?: string;
 
-  @IsDateString({ strict: true })
+  @IsIsoDate()
   @IsOptional()
   readonly leaveDate?: string;
 
