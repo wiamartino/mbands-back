@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { Trim } from '../../common/transformers/trim';
 import { INT_MAX } from '../../common/int-range';
+import { IsOptionalNotNull } from '../../common/validators/optional-not-null';
 
 export class CreateSongDto {
   @Trim()
@@ -51,7 +52,7 @@ export class CreateSongDto {
   @IsArray()
   @IsInt({ each: true })
   @IsPositive({ each: true })
-  @IsOptional()
+  @IsOptionalNotNull()
   @Max(INT_MAX, { each: true })
   readonly albumIds?: number[];
 }

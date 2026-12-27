@@ -9,6 +9,8 @@ import { CreateMemberDto } from '../members/dto/create-member.dto';
 import { CreateAlbumDto } from '../albums/dto/create-album.dto';
 import { RegisterDto } from '../auth/dto/register.dto';
 import { LoginDto } from '../auth/dto/login.dto';
+import { UpdateAlbumDto } from '../albums/dto/update-album.dto';
+import { UpdateSongDto } from '../songs/dto/update-song.dto';
 
 // Same options as the global pipe in main.ts
 const pipe = new ValidationPipe({
@@ -41,6 +43,41 @@ describe('DTO validation', () => {
       countryId: 1,
     });
     expect(result.active).toBeUndefined();
+  });
+
+  describe('null in updates', () => {
+    it.each([
+      ['UpdateBandDto', UpdateBandDto, 'name'],
+      ['UpdateBandDto', UpdateBandDto, 'countryId'],
+      ['UpdateBandDto', UpdateBandDto, 'active'],
+      ['UpdateBandDto', UpdateBandDto, 'version'],
+      ['UpdateAlbumDto', UpdateAlbumDto, 'bandId'],
+      ['UpdateMemberDto', UpdateMemberDto, 'bandId'],
+      ['UpdateMemberDto', UpdateMemberDto, 'name'],
+      ['UpdateMemberDto', UpdateMemberDto, 'isActive'],
+      ['UpdateSongDto', UpdateSongDto, 'bandId'],
+      ['UpdateSongDto', UpdateSongDto, 'title'],
+      ['UpdateSongDto', UpdateSongDto, 'albumIds'],
+      ['UpdateEventDto', UpdateEventDto, 'bandId'],
+      ['UpdateEventDto', UpdateEventDto, 'eventType'],
+      ['UpdateCountryDto', UpdateCountryDto, 'name'],
+      ['UpdateCountryDto', UpdateCountryDto, 'isActive'],
+    ])('%s refuses null for %s', async (_name, metatype, field) => {
+      await expect(validate(metatype, { [field]: null })).rejects.toThrow();
+    });
+
+    it.each([
+      ['UpdateBandDto', UpdateBandDto, 'website'],
+      ['UpdateMemberDto', UpdateMemberDto, 'leaveDate'],
+      ['UpdateEventDto', UpdateEventDto, 'countryId'],
+      ['UpdateAlbumDto', UpdateAlbumDto, 'releaseDate'],
+    ])(
+      '%s accepts null to clear optional %s',
+      async (_name, metatype, field) => {
+        const result = await validate(metatype, { [field]: null });
+        expect(result[field]).toBeNull();
+      },
+    );
   });
 
   describe('event ticketPrice', () => {

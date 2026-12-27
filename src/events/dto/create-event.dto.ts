@@ -16,6 +16,7 @@ import {
 import { Trim } from '../../common/transformers/trim';
 import { UtcIfNoOffset } from '../../common/transformers/utc-if-no-offset';
 import { INT_MAX } from '../../common/int-range';
+import { IsOptionalNotNull } from '../../common/validators/optional-not-null';
 
 export class CreateEventDto {
   @Trim()
@@ -45,7 +46,7 @@ export class CreateEventDto {
 
   // @IsIn, not @IsEnum: @IsEnum lists no values in its message for an array
   @IsIn(['Concert', 'Festival', 'Tour', 'Recording', 'Interview', 'Other'])
-  @IsOptional()
+  @IsOptionalNotNull()
   readonly eventType?: string;
 
   @Trim()
@@ -64,7 +65,7 @@ export class CreateEventDto {
   @IsOptional()
   @IsPositive()
   @Max(INT_MAX)
-  readonly countryId?: number;
+  readonly countryId?: number | null;
 
   @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
   @Min(0)
@@ -79,6 +80,6 @@ export class CreateEventDto {
   readonly ticketUrl?: string;
 
   @IsBoolean()
-  @IsOptional()
+  @IsOptionalNotNull()
   readonly isActive?: boolean;
 }
