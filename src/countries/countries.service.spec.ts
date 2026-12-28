@@ -25,8 +25,17 @@ describe('CountriesService', () => {
     delete: jest.fn(),
     softDelete: jest.fn(),
     createQueryBuilder: jest.fn(),
-    manager: { count: jest.fn() },
+    manager: { count: jest.fn(), findOne: jest.fn() },
   };
+
+  // Transactions run on the same mocked manager and repository
+  beforeEach(() => {
+    Object.assign(mockCountriesRepository.manager, {
+      transaction: (work: (m: unknown) => unknown) =>
+        work(mockCountriesRepository.manager),
+      getRepository: () => mockCountriesRepository,
+    });
+  });
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({

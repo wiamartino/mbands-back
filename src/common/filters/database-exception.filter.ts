@@ -14,6 +14,8 @@ const PG_UNIQUE_VIOLATION = '23505';
 const PG_FOREIGN_KEY_VIOLATION = '23503';
 const PG_NUMERIC_OUT_OF_RANGE = '22003';
 const PG_STRING_TOO_LONG = '22001';
+const PG_INVALID_CHARACTER = '22021';
+const PG_DEADLOCK = '40P01';
 
 /**
  * The response a database error becomes. Exported so the request log can
@@ -47,6 +49,18 @@ export function mapDatabaseError(error: unknown): {
         status: HttpStatus.BAD_REQUEST,
         message: 'A value is out of range for its field',
         error: 'Bad Request',
+      };
+    case PG_INVALID_CHARACTER:
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        message: 'Text contains a character that cannot be stored',
+        error: 'Bad Request',
+      };
+    case PG_DEADLOCK:
+      return {
+        status: HttpStatus.CONFLICT,
+        message: 'The request clashed with another one. Please try again.',
+        error: 'Conflict',
       };
     default:
       return {

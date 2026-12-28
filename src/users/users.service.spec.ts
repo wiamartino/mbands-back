@@ -4,7 +4,7 @@ import { UsersRepository } from './users.repository';
 import { User } from './entities/user.entity';
 import { Role } from './entities/role.entity';
 import { RefreshSession } from './entities/refresh-session.entity';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { In } from 'typeorm';
 import { RoleName } from '../auth/roles/role-name.enum';
 
@@ -17,6 +17,9 @@ const deleteQuery = {
   execute: jest.fn(),
 };
 const tx = {
+  findOne: jest.fn(),
+  count: jest.fn(),
+  save: jest.fn((user: unknown) => user),
   insert: jest.fn(),
   update: jest.fn(),
   delete: jest.fn(),
@@ -151,7 +154,14 @@ describe('UsersService', () => {
     const expiresAt = new Date('2030-01-01T00:00:00Z');
 
     it('startSession stores the hash, records the login and prunes', async () => {
-      await service.startSession(3, 'hash', expiresAt);
+      tx.findOne.mockResolvedValueOnce({
+        userId: 3,
+        isActive: true,
+        sessionVersion: 2,
+      });
+      await expect(service.startSession(3, 'hash', expiresAt, 2)).resolves.toBe(
+        true,
+      );
 
       expect(tx.insert).toHaveBeenCalledWith(RefreshSession, {
         userId: 3,
@@ -163,6 +173,18 @@ describe('UsersService', () => {
       });
       expect(deleteQuery.from).toHaveBeenCalledWith(RefreshSession);
       expect(deleteQuery.execute).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['sessions ended meanwhile', { isActive: true, sessionVersion: 3 }],
+      ['user deactivated', { isActive: false, sessionVersion: 2 }],
+      ['user gone', null],
+    ])('startSession refuses when: %s', async (_name, user) => {
+      tx.findOne.mockResolvedValueOnce(user);
+      await expect(service.startSession(3, 'hash', expiresAt, 2)).resolves.toBe(
+        false,
+      );
+      expect(tx.insert).not.toHaveBeenCalled();
     });
 
     it('findSessionByTokenHash loads the user with roles', async () => {
@@ -234,9 +256,20 @@ describe('UsersService', () => {
       sessionVersion: expect.any(Function),
     };
 
+    const admin = { name: RoleName.Admin } as Role;
+    const viewer = { name: RoleName.Viewer } as Role;
+    // Role lock, user lock, then the user with roles
+    const loads = (user: unknown) =>
+      tx.findOne
+        .mockResolvedValueOnce(admin)
+        .mockResolvedValueOnce(user)
+        .mockResolvedValueOnce(user);
+
+    beforeEach(() => tx.update.mockResolvedValue({ affected: 1 }));
+
     it('endSessions bumps sessionVersion and deletes all sessions', async () => {
       await service.endSessions(3);
-      expect(tx.update).toHaveBeenCalledWith(User, 3, bumpsVersion);
+      expect(tx.update).toHaveBeenCalledWith(User, { userId: 3 }, bumpsVersion);
       expect(tx.delete).toHaveBeenCalledWith(RefreshSession, { userId: 3 });
       expect(tx.update.mock.calls[0][2].sessionVersion()).toBe(
         '"sessionVersion" + 1',
@@ -244,27 +277,74 @@ describe('UsersService', () => {
     });
 
     it('updatePassword stores the hash and ends sessions', async () => {
-      await service.updatePassword(3, 'hash');
-      expect(tx.update).toHaveBeenCalledWith(User, 3, {
-        password: 'hash',
-        ...bumpsVersion,
-      });
+      await expect(service.updatePassword(3, 'hash', 2)).resolves.toBe(true);
+      expect(tx.update).toHaveBeenCalledWith(
+        User,
+        { userId: 3, sessionVersion: 2 },
+        { password: 'hash', ...bumpsVersion },
+      );
       expect(tx.delete).toHaveBeenCalledWith(RefreshSession, { userId: 3 });
     });
 
+    it('updatePassword refuses if the sessions were ended meanwhile', async () => {
+      tx.update.mockResolvedValueOnce({ affected: 0 });
+      await expect(service.updatePassword(3, 'hash', 2)).resolves.toBe(false);
+      expect(tx.delete).not.toHaveBeenCalled();
+    });
+
     it('deactivating ends sessions; reactivating does not', async () => {
+      loads({ userId: 3, isActive: true, roles: [viewer] });
       await service.setActive(3, false);
-      expect(tx.update).toHaveBeenCalledWith(User, 3, {
-        isActive: false,
-        ...bumpsVersion,
-      });
+      expect(tx.update).toHaveBeenLastCalledWith(
+        User,
+        { userId: 3 },
+        { isActive: false, ...bumpsVersion },
+      );
       expect(tx.delete).toHaveBeenCalledWith(RefreshSession, { userId: 3 });
 
+      loads({ userId: 3, isActive: false, roles: [viewer] });
       await service.setActive(3, true);
-      expect(mockUsersRepository.update).toHaveBeenLastCalledWith(3, {
-        isActive: true,
-      });
-      expect(tx.update).toHaveBeenCalledTimes(1);
+      expect(tx.update).toHaveBeenLastCalledWith(
+        User,
+        { userId: 3 },
+        { isActive: true },
+      );
+      expect(tx.delete).toHaveBeenCalledTimes(1);
+    });
+
+    it('setRoles replaces the roles, locking the admin role first', async () => {
+      loads({ userId: 3, isActive: true, roles: [viewer] });
+      const result = await service.setRoles(3, [admin]);
+      expect(result.roles).toEqual([admin]);
+      expect(tx.findOne.mock.calls[0]).toEqual([
+        Role,
+        {
+          where: { name: RoleName.Admin },
+          lock: { mode: 'pessimistic_write' },
+        },
+      ]);
+    });
+
+    it('keeps the last active admin', async () => {
+      const last = { userId: 3, isActive: true, roles: [admin] };
+      tx.count.mockResolvedValue(0);
+      loads(last);
+      await expect(service.setRoles(3, [viewer])).rejects.toThrow(
+        ConflictException,
+      );
+      loads(last);
+      await expect(service.setActive(3, false)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(tx.save).not.toHaveBeenCalled();
+      expect(tx.update).not.toHaveBeenCalled();
+    });
+
+    it('allows demoting an admin while another is active', async () => {
+      tx.count.mockResolvedValue(1);
+      loads({ userId: 3, isActive: true, roles: [admin] });
+      const result = await service.setRoles(3, [viewer]);
+      expect(result.roles).toEqual([viewer]);
     });
   });
 });

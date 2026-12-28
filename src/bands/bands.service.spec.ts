@@ -58,6 +58,19 @@ describe('BandsService', () => {
     createQueryRunner: jest.fn(),
   };
 
+  // Transactions run on a manager backed by the mocked repositories
+  beforeEach(() => {
+    const manager = {
+      transaction: (work: (m: unknown) => unknown) => work(manager),
+      getRepository: () => mockBandsRepository,
+      findOne: (entity: unknown, options: unknown) =>
+        entity === Country
+          ? mockCountriesRepository.findOne(options)
+          : mockBandsRepository.findOne(options),
+    };
+    (mockBandsRepository as any).manager = manager;
+  });
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -108,6 +121,7 @@ describe('BandsService', () => {
 
       expect(mockCountriesRepository.findOne).toHaveBeenCalledWith({
         where: { id: createBandDto.countryId },
+        lock: { mode: 'pessimistic_read' },
       });
       // countryId is turned into the country relation, not stored as-is
       expect(mockBandsRepository.create).toHaveBeenCalledWith({

@@ -84,7 +84,7 @@ export class UsersController {
     }
     const user = await this.findOrFail(username);
     const roles = await this.usersService.findRoles(dto.roles);
-    return toPublicUser(await this.usersService.setRoles(user, roles));
+    return toPublicUser(await this.usersService.setRoles(user.userId, roles));
   }
 
   @Patch(':username/status')

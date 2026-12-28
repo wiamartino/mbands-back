@@ -6,7 +6,7 @@ import { Band } from '../bands/entities/band.entity';
 import { Country } from '../countries/entities/country.entity';
 import { assertCountryAcceptsNew } from '../countries/country-rules';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, UpdateResult } from 'typeorm';
+import { EntityManager, Repository, UpdateResult } from 'typeorm';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { buildPaginationParams } from '../common/pagination';
 import { idempotentSoftDelete } from '../common/soft-delete';
@@ -25,13 +25,13 @@ export class EventsService {
    * the event being updated, if any (see assertCountryAcceptsNew).
    */
   private async resolveRelations(
+    manager: EntityManager,
     dto: {
       bandId?: number;
       countryId?: number | null;
     },
     eventId?: number,
   ): Promise<{ band?: Band; country?: Country | null }> {
-    const manager = this.eventsRepository.manager;
     const relations: { band?: Band; country?: Country | null } = {};
     if (dto.bandId !== undefined) {
       relations.band = await findRelatedOrFail(
@@ -39,6 +39,7 @@ export class EventsService {
         Band,
         dto.bandId,
         'Band',
+        { lock: true },
       );
     }
     if (dto.countryId === null) {
@@ -50,6 +51,7 @@ export class EventsService {
         Country,
         dto.countryId,
         'Country',
+        { lock: true },
       );
       if (!relations.country.isActive) {
         const current =
@@ -70,14 +72,20 @@ export class EventsService {
 
   async create(createEventDto: CreateEventDto): Promise<Event> {
     const { bandId, countryId, ...fields } = createEventDto;
-    const relations = await this.resolveRelations({ bandId, countryId });
-    const event = this.eventsRepository.create({
-      ...fields,
-      // A Date, so the response shows the stored UTC time, as GET does
-      date: new Date(fields.date),
-      ...relations,
-    } as any);
-    return this.eventsRepository.save(event as unknown as Event);
+    return this.eventsRepository.manager.transaction(async (manager) => {
+      const relations = await this.resolveRelations(manager, {
+        bandId,
+        countryId,
+      });
+      const events = manager.getRepository(Event);
+      const event = events.create({
+        ...fields,
+        // A Date, so the response shows the stored UTC time, as GET does
+        date: new Date(fields.date),
+        ...relations,
+      } as any);
+      return events.save(event as unknown as Event);
+    });
   }
 
   async findAll(pagination?: PaginationQueryDto): Promise<Event[]> {
@@ -104,18 +112,20 @@ export class EventsService {
 
   async update(id: number, updateEventDto: UpdateEventDto): Promise<Event> {
     const { bandId, countryId, version, ...fields } = updateEventDto;
-    const changes: Record<string, unknown> = {
-      ...definedOnly(fields),
-      ...(await this.resolveRelations({ bandId, countryId }, id)),
-    };
+    await this.eventsRepository.manager.transaction(async (manager) => {
+      const changes: Record<string, unknown> = {
+        ...definedOnly(fields),
+        ...(await this.resolveRelations(manager, { bandId, countryId }, id)),
+      };
 
-    await optimisticUpdate(
-      this.eventsRepository,
-      id,
-      changes,
-      'Event',
-      version,
-    );
+      await optimisticUpdate(
+        manager.getRepository(Event),
+        id,
+        changes,
+        'Event',
+        version,
+      );
+    });
     return this.findOne(id);
   }
 

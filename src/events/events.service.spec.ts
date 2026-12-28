@@ -28,6 +28,15 @@ describe('EventsService', () => {
 
   afterEach(() => jest.clearAllMocks());
 
+  // Transactions run on the same mocked manager and repository
+  beforeEach(() => {
+    Object.assign(mockRepository.manager, {
+      transaction: (work: (m: unknown) => unknown) =>
+        work(mockRepository.manager),
+      getRepository: () => mockRepository,
+    });
+  });
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -65,6 +74,7 @@ describe('EventsService', () => {
 
       expect(mockRepository.manager.findOne).toHaveBeenCalledWith(Band, {
         where: { id: 1 },
+        lock: { mode: 'pessimistic_read' },
       });
       expect(mockRepository.create).toHaveBeenCalledWith({
         title: 'Test Event',
@@ -94,6 +104,7 @@ describe('EventsService', () => {
 
       expect(mockRepository.manager.findOne).toHaveBeenLastCalledWith(Country, {
         where: { id: 5 },
+        lock: { mode: 'pessimistic_read' },
       });
       expect(mockRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({ country }),

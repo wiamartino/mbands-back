@@ -126,7 +126,7 @@ describe('UsersController', () => {
       );
 
       expect(service.findRoles).toHaveBeenCalledWith([RoleName.Editor]);
-      expect(service.setRoles).toHaveBeenCalledWith(user, roles);
+      expect(service.setRoles).toHaveBeenCalledWith(user.userId, roles);
       expect(result.roles).toEqual(roles);
       expectNoSecrets(result);
     });

@@ -35,21 +35,25 @@ export class SongsService {
 
   async create(createSongDto: CreateSongDto): Promise<Song> {
     const { bandId, albumIds, ...fields } = createSongDto;
-    const manager = this.songsRepository.manager;
-    const band = await findRelatedOrFail(manager, Band, bandId, 'Band');
-    const albums = albumIds
-      ? await findManyRelatedOrFail(manager, Album, albumIds, 'Albums', {
-          band: true,
-        })
-      : [];
-    assertAlbumsOfBand(albums, band);
+    return this.songsRepository.manager.transaction(async (manager) => {
+      const band = await findRelatedOrFail(manager, Band, bandId, 'Band', {
+        lock: true,
+      });
+      const albums = albumIds
+        ? await findManyRelatedOrFail(manager, Album, albumIds, 'Albums', {
+            band: true,
+          })
+        : [];
+      assertAlbumsOfBand(albums, band);
 
-    const song = this.songsRepository.create({
-      ...fields,
-      band,
-      albums,
-    } as any);
-    return this.songsRepository.save(song as unknown as Song);
+      const songs = manager.getRepository(Song);
+      const song = songs.create({
+        ...fields,
+        band,
+        albums,
+      } as any);
+      return songs.save(song as unknown as Song);
+    });
   }
 
   async findAll(pagination?: PaginationQueryDto): Promise<Song[]> {
@@ -79,36 +83,40 @@ export class SongsService {
   }
 
   async update(id: number, updateSongDto: UpdateSongDto): Promise<Song> {
-    const song = await this.songsRepository.findOne({
-      where: { id },
-      relations: { band: true, albums: { band: true } },
+    await this.songsRepository.manager.transaction(async (manager) => {
+      const songs = manager.getRepository(Song);
+      const song = await songs.findOne({
+        where: { id },
+        relations: { band: true, albums: { band: true } },
+      });
+      if (!song) {
+        throw new NotFoundException('Song not found');
+      }
+
+      const { bandId, albumIds, ...fields } = updateSongDto;
+      Object.assign(song, definedOnly(fields));
+      if (bandId !== undefined) {
+        song.band = await findRelatedOrFail(manager, Band, bandId, 'Band', {
+          lock: true,
+        });
+      }
+      if (albumIds !== undefined) {
+        // save() (not update()) so the song_albums join table is rewritten
+        song.albums = await findManyRelatedOrFail(
+          manager,
+          Album,
+          albumIds,
+          'Albums',
+          { band: true },
+        );
+      }
+      // Checks the albums the song will have, also when only the band changes
+      if (bandId !== undefined || albumIds !== undefined) {
+        assertAlbumsOfBand(song.albums ?? [], song.band);
+      }
+
+      await songs.save(song);
     });
-    if (!song) {
-      throw new NotFoundException('Song not found');
-    }
-
-    const { bandId, albumIds, ...fields } = updateSongDto;
-    const manager = this.songsRepository.manager;
-    Object.assign(song, definedOnly(fields));
-    if (bandId !== undefined) {
-      song.band = await findRelatedOrFail(manager, Band, bandId, 'Band');
-    }
-    if (albumIds !== undefined) {
-      // save() (not update()) so the song_albums join table is rewritten
-      song.albums = await findManyRelatedOrFail(
-        manager,
-        Album,
-        albumIds,
-        'Albums',
-        { band: true },
-      );
-    }
-    // Checks the albums the song will have, also when only the band changes
-    if (bandId !== undefined || albumIds !== undefined) {
-      assertAlbumsOfBand(song.albums ?? [], song.band);
-    }
-
-    await this.songsRepository.save(song);
     return this.findOne(id);
   }
 

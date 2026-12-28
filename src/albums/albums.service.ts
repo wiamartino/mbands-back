@@ -25,14 +25,14 @@ export class AlbumsService {
 
   async create(createAlbumDto: CreateAlbumDto): Promise<Album> {
     const { bandId, ...fields } = createAlbumDto;
-    const band = await findRelatedOrFail(
-      this.albumsRepository.manager,
-      Band,
-      bandId,
-      'Band',
-    );
-    const album = this.albumsRepository.create({ ...fields, band } as any);
-    return this.albumsRepository.save(album as unknown as Album);
+    return this.albumsRepository.manager.transaction(async (manager) => {
+      const band = await findRelatedOrFail(manager, Band, bandId, 'Band', {
+        lock: true,
+      });
+      const albums = manager.getRepository(Album);
+      const album = albums.create({ ...fields, band } as any);
+      return albums.save(album as unknown as Album);
+    });
   }
 
   async findAll(pagination?: PaginationQueryDto): Promise<Album[]> {
@@ -84,31 +84,30 @@ export class AlbumsService {
   async update(id: number, updateAlbumDto: UpdateAlbumDto): Promise<Album> {
     const { bandId, version, ...fields } = updateAlbumDto;
     const changes: Record<string, unknown> = definedOnly(fields);
-    if (bandId !== undefined) {
-      changes.band = await findRelatedOrFail(
-        this.albumsRepository.manager,
-        Band,
-        bandId,
-        'Band',
-      );
-      // Songs on an album must belong to the album's band
-      const foreignSongs = await this.albumsRepository.manager.count(Song, {
-        where: { albums: { id }, band: { id: Not(bandId) } },
-      });
-      if (foreignSongs > 0) {
-        throw new ConflictException(
-          `Album has ${foreignSongs} song(s) of its current band; move or unlink them before changing the band`,
-        );
+    await this.albumsRepository.manager.transaction(async (manager) => {
+      if (bandId !== undefined) {
+        changes.band = await findRelatedOrFail(manager, Band, bandId, 'Band', {
+          lock: true,
+        });
+        // Songs on an album must belong to the album's band
+        const foreignSongs = await manager.count(Song, {
+          where: { albums: { id }, band: { id: Not(bandId) } },
+        });
+        if (foreignSongs > 0) {
+          throw new ConflictException(
+            `Album has ${foreignSongs} song(s) of its current band; move or unlink them before changing the band`,
+          );
+        }
       }
-    }
 
-    await optimisticUpdate(
-      this.albumsRepository,
-      id,
-      changes,
-      'Album',
-      version,
-    );
+      await optimisticUpdate(
+        manager.getRepository(Album),
+        id,
+        changes,
+        'Album',
+        version,
+      );
+    });
     return this.findOne(id);
   }
 

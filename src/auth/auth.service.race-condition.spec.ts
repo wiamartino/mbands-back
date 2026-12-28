@@ -37,7 +37,7 @@ describe('AuthService - Race Condition Fixes', () => {
             findById: jest.fn(),
             create: jest.fn(),
             findRoles: jest.fn().mockResolvedValue([{ id: 1, name: 'viewer' }]),
-            startSession: jest.fn(),
+            startSession: jest.fn().mockResolvedValue(true),
           },
         },
         {

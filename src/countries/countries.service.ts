@@ -79,18 +79,24 @@ export class CountriesService {
    * or delete those records first.
    */
   async remove(id: number): Promise<UpdateResult> {
-    const manager = this.countriesRepository.manager;
-    // Soft-deleted bands and events are not counted
-    const [bands, events] = await Promise.all([
-      manager.count(Band, { where: { country: { id } } }),
-      manager.count(Event, { where: { country: { id } } }),
-    ]);
-    if (bands > 0 || events > 0) {
-      throw new ConflictException(
-        `Country is still used by ${bands} band(s) and ${events} event(s)`,
-      );
-    }
-    return idempotentSoftDelete(this.countriesRepository as any, id);
+    return this.countriesRepository.manager.transaction(async (manager) => {
+      // Waits for bands and events being added to the country, and makes
+      // later ones wait, so the counts stay true until the delete commits
+      await manager.findOne(Country, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      // Soft-deleted bands and events are not counted
+      const where = { country: { id } };
+      const bands = await manager.count(Band, { where });
+      const events = await manager.count(Event, { where });
+      if (bands > 0 || events > 0) {
+        throw new ConflictException(
+          `Country is still used by ${bands} band(s) and ${events} event(s)`,
+        );
+      }
+      return idempotentSoftDelete(manager.getRepository(Country), id);
+    });
   }
 
   async softRemove(id: number): Promise<Country> {

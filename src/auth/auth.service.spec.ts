@@ -46,13 +46,13 @@ describe('AuthService', () => {
     findByEmail: jest.fn(),
     create: jest.fn(),
     findById: jest.fn(),
-    startSession: jest.fn(),
+    startSession: jest.fn().mockResolvedValue(true),
     findSessionByTokenHash: jest.fn(),
     rotateSession: jest.fn(),
     deleteSession: jest.fn(),
     findRoles: jest.fn(),
     endSessions: jest.fn(),
-    updatePassword: jest.fn(),
+    updatePassword: jest.fn().mockResolvedValue(true),
   };
 
   const mockJwtService = {
@@ -194,6 +194,7 @@ describe('AuthService', () => {
         mockUser.userId,
         refreshHash,
         expect.any(Date),
+        2,
       );
       expect(result).toEqual({
         access_token: 'access-token',
@@ -250,6 +251,7 @@ describe('AuthService', () => {
         mockUser.userId,
         refreshHash,
         expect.any(Date),
+        2,
       );
       expect(result).toHaveProperty('access_token', 'access-token');
       expect(result).toHaveProperty('refresh_token', 'refresh-token');
@@ -458,12 +460,14 @@ describe('AuthService', () => {
       expect(mockUsersService.updatePassword).toHaveBeenCalledWith(
         1,
         'new-hash',
+        2,
       );
       expect(result.access_token).toBe('new-access');
       expect(usersService.startSession).toHaveBeenCalledWith(
         1,
         sha256('new-refresh'),
         expect.any(Date),
+        2,
       );
     });
 
@@ -474,6 +478,26 @@ describe('AuthService', () => {
         ForbiddenException,
       );
       expect(mockUsersService.updatePassword).not.toHaveBeenCalled();
+    });
+
+    it('refuses when another request ended the sessions meanwhile', async () => {
+      mockedBcrypt.compare.mockResolvedValue(true as never);
+      mockUsersService.updatePassword.mockResolvedValueOnce(false);
+      mockUsersService.startSession.mockClear();
+      await expect(
+        service.changePassword(1, {
+          currentPassword: 'OldPass123',
+          newPassword: 'NewPass123',
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(mockUsersService.startSession).not.toHaveBeenCalled();
+    });
+
+    it('login fails if the password changed while it was checked', async () => {
+      mockUsersService.startSession.mockResolvedValueOnce(false);
+      await expect(service.login(mockUser as any)).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
 
     it('rejects reusing the current password', async () => {
