@@ -44,13 +44,17 @@ export async function findRelatedOrFail<T extends ObjectLiteral>(
 
 /**
  * Loads several related entities by id and throws 404 naming the missing ids.
+ * `lock` works as in findRelatedOrFail.
  */
 export async function findManyRelatedOrFail<T extends ObjectLiteral>(
   manager: EntityManager,
   entity: EntityTarget<T>,
   ids: number[],
   label: string,
-  relations?: FindOptionsRelations<T>,
+  {
+    relations,
+    lock = false,
+  }: { relations?: FindOptionsRelations<T>; lock?: boolean } = {},
 ): Promise<T[]> {
   ids.forEach((id) => assertId(id, label));
   const unique = [...new Set(ids)];
@@ -60,6 +64,16 @@ export async function findManyRelatedOrFail<T extends ObjectLiteral>(
   const found = await manager.find(entity, {
     where: { id: In(unique) } as any,
     ...(relations ? { relations } : {}),
+    ...(lock
+      ? {
+          // Same order everywhere, so two requests can't deadlock
+          order: { id: 'ASC' } as any,
+          lock: { mode: 'pessimistic_read' as const },
+          // PostgreSQL can't lock an outer join. Separate queries also read
+          // the relations after the lock is held, so they are current
+          relationLoadStrategy: 'query' as const,
+        }
+      : {}),
   });
   if (found.length !== unique.length) {
     const foundIds = new Set(found.map((e: any) => e.id));

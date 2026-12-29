@@ -100,8 +100,11 @@ export class CountriesService {
   }
 
   async softRemove(id: number): Promise<Country> {
-    const country = await this.findOne(id);
-    country.isActive = false;
-    return this.countriesRepository.save(country);
+    await this.findOne(id);
+    // Only the flag: saving the loaded country with its bands and events
+    // would detach any that were added since it was loaded. The UPDATE also
+    // waits for records being added (they hold a lock on the country)
+    await this.countriesRepository.update(id, { isActive: false });
+    return this.findOne(id);
   }
 }

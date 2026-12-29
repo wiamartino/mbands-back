@@ -394,8 +394,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "// Random codes, so the collection can run more than once",
-                  "const letters = () => String.fromCharCode(...Array.from({ length: 3 }, () => 65 + Math.floor(Math.random() * 26)));",
-                  "const code = letters();",
+                  "// ISO reserves QM-QZ and XA-XZ for private use, so no real country has them (except XK, Kosovo)",
+                  "const pick = (set) => set[Math.floor(Math.random() * set.length)];",
+                  "const prefixes = [...'MNOPQRSTUVWXYZ'].map((l) => 'Q' + l).concat([...'ABCDEFGHIJLMNOPQRSTUVWXYZ'].map((l) => 'X' + l));",
+                  "const code = pick(prefixes) + pick('ABCDEFGHIJKLMNOPQRSTUVWXYZ');",
                   "pm.collectionVariables.set('countryCode', code);",
                   "pm.collectionVariables.set('alpha2Code', code.slice(0, 2));"
                 ]
