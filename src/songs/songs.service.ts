@@ -41,7 +41,8 @@ export class SongsService {
       });
       const albums = albumIds
         ? await findManyRelatedOrFail(manager, Album, albumIds, 'Albums', {
-            band: true,
+            relations: { band: true },
+            lock: true,
           })
         : [];
       assertAlbumsOfBand(albums, band);
@@ -84,30 +85,49 @@ export class SongsService {
 
   async update(id: number, updateSongDto: UpdateSongDto): Promise<Song> {
     await this.songsRepository.manager.transaction(async (manager) => {
+      const { bandId, albumIds, ...fields } = updateSongDto;
       const songs = manager.getRepository(Song);
+      // Lock in the order band, albums, song, as deleting a band does
+      const band =
+        bandId !== undefined
+          ? await findRelatedOrFail(manager, Band, bandId, 'Band', {
+              lock: true,
+            })
+          : undefined;
+      const albums =
+        albumIds !== undefined
+          ? await findManyRelatedOrFail(manager, Album, albumIds, 'Albums', {
+              relations: { band: true },
+              lock: true,
+            })
+          : undefined;
+      // Locked, because save() writes back everything loaded here and would
+      // undo a change made in between
       const song = await songs.findOne({
         where: { id },
         relations: { band: true, albums: { band: true } },
+        relationLoadStrategy: 'query',
+        lock: { mode: 'pessimistic_write' },
       });
       if (!song) {
         throw new NotFoundException('Song not found');
       }
 
-      const { bandId, albumIds, ...fields } = updateSongDto;
       Object.assign(song, definedOnly(fields));
-      if (bandId !== undefined) {
-        song.band = await findRelatedOrFail(manager, Band, bandId, 'Band', {
-          lock: true,
-        });
+      if (band) {
+        song.band = band;
       }
-      if (albumIds !== undefined) {
+      if (albums) {
         // save() (not update()) so the song_albums join table is rewritten
+        song.albums = albums;
+      } else if (band && song.albums?.length) {
+        // The albums stay, so they must not change band meanwhile
         song.albums = await findManyRelatedOrFail(
           manager,
           Album,
-          albumIds,
+          song.albums.map((album) => album.id),
           'Albums',
-          { band: true },
+          { relations: { band: true }, lock: true },
         );
       }
       // Checks the albums the song will have, also when only the band changes

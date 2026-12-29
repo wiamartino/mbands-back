@@ -108,6 +108,23 @@ describe('CountriesService', () => {
     });
   });
 
+  describe('softRemove', () => {
+    it('writes only the flag, never the loaded bands and events', async () => {
+      mockCountriesRepository.save.mockClear();
+      mockCountriesRepository.findOneWithRelations.mockResolvedValue({
+        id: 1,
+        bands: [],
+        events: [],
+      });
+      await service.softRemove(1);
+      expect(mockCountriesRepository.update).toHaveBeenCalledWith(1, {
+        isActive: false,
+      });
+      expect(mockCountriesRepository.save).not.toHaveBeenCalled();
+      mockCountriesRepository.update.mockClear();
+    });
+  });
+
   describe('findByRegion', () => {
     it('matches the region case-insensitively', async () => {
       mockCountriesRepository.find.mockResolvedValue([]);

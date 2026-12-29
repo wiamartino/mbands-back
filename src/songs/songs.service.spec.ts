@@ -102,6 +102,9 @@ describe('SongsService', () => {
     expect(manager.find).toHaveBeenCalledWith(Album, {
       where: { id: In([3, 4]) },
       relations: { band: true },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_read' },
+      relationLoadStrategy: 'query',
     });
     expect(repository.create).toHaveBeenCalledWith(
       expect.objectContaining({ albums }),
@@ -237,6 +240,7 @@ describe('SongsService', () => {
       albums: [{ id: 2, band: { id: 1 } }],
     } as any);
     manager.findOne.mockResolvedValue({ id: 7 });
+    manager.find.mockResolvedValue([{ id: 2, band: { id: 1 } }]);
 
     await expect(service.update(1, { bandId: 7 })).rejects.toThrow(
       BadRequestException,

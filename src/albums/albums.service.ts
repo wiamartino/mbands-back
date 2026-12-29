@@ -89,6 +89,12 @@ export class AlbumsService {
         changes.band = await findRelatedOrFail(manager, Band, bandId, 'Band', {
           lock: true,
         });
+        // Songs being added to the album hold a lock on it: wait for them,
+        // and make later ones wait, so the count below stays true
+        await manager.findOne(Album, {
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
         // Songs on an album must belong to the album's band
         const foreignSongs = await manager.count(Song, {
           where: { albums: { id }, band: { id: Not(bandId) } },

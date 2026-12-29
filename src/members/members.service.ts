@@ -84,15 +84,7 @@ export class MembersService {
   }
 
   async update(id: number, updateMemberDto: UpdateMemberDto): Promise<Member> {
-    // 404 before writing anything
-    const existing = await this.findOne(id);
-
     const { bandId, ...fields } = updateMemberDto;
-    // Check the dates the member will have after the update
-    assertDatesInOrder(
-      fields.joinDate !== undefined ? fields.joinDate : existing.joinDate,
-      fields.leaveDate !== undefined ? fields.leaveDate : existing.leaveDate,
-    );
     const changes: Record<string, unknown> = definedOnly(fields);
     await this.membersRepository.manager.transaction(async (manager) => {
       if (bandId !== undefined) {
@@ -101,8 +93,23 @@ export class MembersService {
         });
       }
 
+      const members = manager.getRepository(Member);
+      // Locked, so the dates checked are still the stored ones on update
+      const existing = await members.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!existing) {
+        throw new NotFoundException('Member not found');
+      }
+      // Check the dates the member will have after the update
+      assertDatesInOrder(
+        fields.joinDate !== undefined ? fields.joinDate : existing.joinDate,
+        fields.leaveDate !== undefined ? fields.leaveDate : existing.leaveDate,
+      );
+
       if (Object.keys(changes).length > 0) {
-        await manager.getRepository(Member).update(id, changes as any);
+        await members.update(id, changes as any);
       }
     });
     return this.findOne(id);
