@@ -27,6 +27,7 @@ import { Role } from './users/entities/role.entity';
 import { RefreshSession } from './users/entities/refresh-session.entity';
 import { Event } from './events/entities/event.entity';
 import { Country } from './countries/entities/country.entity';
+import { databaseSsl } from './common/database-ssl';
 import { envNumber } from './common/env';
 
 @Module({
@@ -138,18 +139,7 @@ import { envNumber } from './common/env';
             // Application name for easier monitoring in pg_stat_activity
             application_name: process.env.DB_APP_NAME || 'mbands-api',
 
-            // SSL configuration for production
-            ...(isProduction && process.env.DB_SSL === 'true'
-              ? {
-                  ssl: {
-                    rejectUnauthorized:
-                      process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
-                    ca: process.env.DB_SSL_CA,
-                    key: process.env.DB_SSL_KEY,
-                    cert: process.env.DB_SSL_CERT,
-                  },
-                }
-              : {}),
+            ssl: databaseSsl(),
           },
           // Retry connection attempts
           retryAttempts: envNumber('DB_RETRY_ATTEMPTS', 10),

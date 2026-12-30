@@ -19,6 +19,7 @@ import { RolesGuard } from '../auth/roles/roles.guard';
 import { RequireRole } from '../auth/roles/require-role.decorator';
 import { RoleName, hasRole } from '../auth/roles/role-name.enum';
 import { AuthUser, CurrentUser } from '../auth/current-user.decorator';
+import { ApiErrors } from '../common/api-errors';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { buildPaginationParams } from '../common/pagination';
 import { SetRolesDto } from './dto/set-roles.dto';
@@ -40,11 +41,13 @@ function toPublicUser(user: User): PublicUser {
 
 @ApiTags('Users')
 @ApiBearerAuth('access-token')
+@ApiErrors(401, 429)
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  @ApiErrors(400)
   @Get()
   @RequireRole(RoleName.Admin)
   async findAll(
@@ -56,6 +59,7 @@ export class UsersController {
   }
 
   /** A user can read their own profile; admins can read anyone's. */
+  @ApiErrors(400, 403, 404)
   @Get(':username')
   async findOne(
     @Param('username') username: string,
@@ -68,6 +72,7 @@ export class UsersController {
     return toPublicUser(await this.findOrFail(username));
   }
 
+  @ApiErrors(400, 404, 409)
   @Put(':username/roles')
   @RequireRole(RoleName.Admin)
   async setRoles(
@@ -87,6 +92,7 @@ export class UsersController {
     return toPublicUser(await this.usersService.setRoles(user.userId, roles));
   }
 
+  @ApiErrors(400, 404, 409)
   @Patch(':username/status')
   @RequireRole(RoleName.Admin)
   async setStatus(

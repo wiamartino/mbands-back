@@ -17,6 +17,7 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { ApiErrors } from '../common/api-errors';
 import { AuthService } from './auth.service';
 import {
   LoginDto,
@@ -106,6 +107,7 @@ export class AuthController {
   @ApiBody({ type: RefreshTokenDto })
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @ApiErrors(400, 429)
   @Post('refresh')
   async refresh(
     @Body() refreshTokenDto: RefreshTokenDto,
@@ -119,6 +121,7 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Not logged in' })
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiErrors(429)
   @Post('logout')
   async logout(@CurrentUser() user: AuthUser): Promise<void> {
     await this.authService.logout(user.userId);
@@ -129,6 +132,7 @@ export class AuthController {
   @ApiResponse({ status: 200, type: UserResponseDto })
   @ApiResponse({ status: 401, description: 'Not logged in' })
   @UseGuards(JwtAuthGuard)
+  @ApiErrors(429)
   @Get('me')
   async me(@CurrentUser() user: AuthUser): Promise<UserResponseDto> {
     return this.authService.getProfile(user.userId);
@@ -146,6 +150,7 @@ export class AuthController {
   @ApiResponse({ status: 403, description: 'Current password is incorrect' })
   @UseGuards(JwtAuthGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiErrors(401, 429)
   @Patch('password')
   async changePassword(
     @CurrentUser() user: AuthUser,

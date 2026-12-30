@@ -97,16 +97,20 @@ Example: If PostgreSQL `max_connections = 100`, reserve 10 for maintenance, allo
 - **Default:** false
 - **Description:** Enable SSL/TLS for database connections
 - **Production:** Set to `true` for encrypted connections
+- Applies to the app, the migrations and the `user:role` script, whatever
+  `NODE_ENV` is
 
 #### `DB_SSL_REJECT_UNAUTHORIZED`
 - **Default:** true
 - **Description:** Verify server certificate
 - **Production:** Keep `true` for security
 
-#### Certificate Paths
-- `DB_SSL_CA`: Path to CA certificate
-- `DB_SSL_KEY`: Path to client key
-- `DB_SSL_CERT`: Path to client certificate
+#### Certificates
+Each is the path of a PEM file, or the PEM text itself. In Docker, the path
+is inside the container, so mount the file. A missing file stops startup.
+- `DB_SSL_CA`: CA certificate
+- `DB_SSL_KEY`: client key
+- `DB_SSL_CERT`: client certificate
 
 ## Environment-Specific Configurations
 
