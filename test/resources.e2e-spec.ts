@@ -117,6 +117,26 @@ describe('Resources (e2e)', () => {
     );
     expect(read.body.ticketPrice).toBe(25.5);
 
+    // The detail endpoints include the band's and country's records
+    const bandDetail = await auth(api().get(`/v1/bands/${bandId}`)).expect(200);
+    expect(bandDetail.body).toMatchObject({
+      country: { id: country.body.id },
+      members: [{ id: member.body.id }],
+      albums: [{ id: album.body.id, songs: [{ id: song.body.id }] }],
+      songs: [{ id: song.body.id }],
+      events: [{ id: event.body.id }],
+    });
+    await auth(api().patch(`/v1/events/${event.body.id}`))
+      .send({ countryId: country.body.id })
+      .expect(200);
+    const countryDetail = await auth(
+      api().get(`/v1/countries/${country.body.id}`),
+    ).expect(200);
+    expect(countryDetail.body).toMatchObject({
+      bands: [{ id: bandId }],
+      events: [{ id: event.body.id, band: { id: bandId } }],
+    });
+
     // Each resource can be deleted on its own
     for (const [path, id] of [
       ['songs', song.body.id],

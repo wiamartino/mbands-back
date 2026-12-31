@@ -21,21 +21,25 @@ import { RolesGuard } from '../auth/roles/roles.guard';
 import { RequireRole } from '../auth/roles/require-role.decorator';
 import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { ApiErrors } from '../common/api-errors';
 import { ParseIdPipe } from '../common/int-range';
 
 @ApiTags('Bands')
 @ApiBearerAuth('access-token')
+@ApiErrors(401, 429)
 @Controller('bands')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class BandsController {
   constructor(private readonly bandsService: BandsService) {}
 
   @RequireRole(RoleName.Editor)
+  @ApiErrors(400, 404, 409)
   @Post()
   async create(@Body() createBandDto: CreateBandDto) {
     return this.bandsService.create(createBandDto);
   }
 
+  @ApiErrors(400)
   @Get()
   async findAll(
     @Query() pagination: PaginationQueryDto = new PaginationQueryDto(),
@@ -43,6 +47,7 @@ export class BandsController {
     return this.bandsService.findAll(pagination);
   }
 
+  @ApiErrors(400)
   @Get('search/:name')
   async searchByName(
     @Param('name') name: string,
@@ -51,6 +56,7 @@ export class BandsController {
     return this.bandsService.searchByName(name, pagination);
   }
 
+  @ApiErrors(400)
   @Get('lists/:firstLetter')
   async searchByFirstLetter(
     @Param('firstLetter') firstLetter: string,
@@ -63,6 +69,7 @@ export class BandsController {
     return this.bandsService.searchByFirstLetter(firstLetter, pagination);
   }
 
+  @ApiErrors(400)
   @Get('genre/:genre')
   async findByGenre(
     @Param('genre') genre: string,
@@ -71,6 +78,7 @@ export class BandsController {
     return this.bandsService.findByGenre(genre, pagination);
   }
 
+  @ApiErrors(400)
   @Get('year/:year')
   async findByYear(
     @Param('year', ParseIdPipe) year: number,
@@ -79,6 +87,7 @@ export class BandsController {
     return this.bandsService.findByYear(year, pagination);
   }
 
+  @ApiErrors(400)
   @Get('country/:country')
   async findByCountry(
     @Param('country') country: string,
@@ -87,12 +96,14 @@ export class BandsController {
     return this.bandsService.findByCountry(country, pagination);
   }
 
+  @ApiErrors(400, 404)
   @Get(':id')
   async findOne(@Param('id', ParseIdPipe) id: number) {
     return this.bandsService.findOne(id);
   }
 
   @RequireRole(RoleName.Editor)
+  @ApiErrors(400, 404, 409)
   @Patch(':id')
   async update(
     @Param('id', ParseIdPipe) id: number,
@@ -102,6 +113,7 @@ export class BandsController {
   }
 
   @RequireRole(RoleName.Admin)
+  @ApiErrors(400, 404, 409)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('id', ParseIdPipe) id: number): Promise<void> {

@@ -1,5 +1,7 @@
 import { Repository, DataSource } from 'typeorm';
 import { Injectable } from '@nestjs/common';
+import { Band } from '../bands/entities/band.entity';
+import { Event } from '../events/entities/event.entity';
 import { Country } from './entities/country.entity';
 import { escapeLike } from '../common/relations';
 
@@ -23,18 +25,25 @@ export class CountriesRepository extends Repository<Country> {
   }
 
   /**
-   * Find one active country with relations
+   * Find one country with its bands and events. Active or not: lists and
+   * search hide inactive countries, lookups don't.
+   *
+   * The collections are loaded by foreign key, not as relations: TypeORM
+   * takes time quadratic in their size to attach them (seconds for a few
+   * thousand events).
    */
-  /** Active or not: lists and search hide inactive countries, lookups don't */
   async findOneWithRelations(id: number): Promise<Country | null> {
-    return this.findOne({
-      where: { id },
-      relations: {
-        bands: true,
-        events: { band: true },
-      },
-      relationLoadStrategy: 'query',
-    });
+    const country = await this.findOne({ where: { id } });
+    if (!country) {
+      return null;
+    }
+    const where = { country: { id } };
+    const order = { id: 'ASC' } as const;
+    [country.bands, country.events] = await Promise.all([
+      this.manager.find(Band, { where, order }),
+      this.manager.find(Event, { where, order, relations: { band: true } }),
+    ]);
+    return country;
   }
 
   /**

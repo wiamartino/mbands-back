@@ -1,5 +1,9 @@
 import { Repository, DataSource, FindOptionsRelations, ILike } from 'typeorm';
 import { Injectable } from '@nestjs/common';
+import { Album } from '../albums/entities/album.entity';
+import { Event } from '../events/entities/event.entity';
+import { Member } from '../members/entities/member.entity';
+import { Song } from '../songs/entities/song.entity';
 import { Band } from './entities/band.entity';
 import { escapeLike } from '../common/relations';
 
@@ -9,14 +13,6 @@ import { escapeLike } from '../common/relations';
  * query instead of a join across every child table.
  */
 const LIST_RELATIONS: FindOptionsRelations<Band> = { country: true };
-
-const DETAIL_RELATIONS: FindOptionsRelations<Band> = {
-  country: true,
-  members: true,
-  albums: { songs: true },
-  events: true,
-  songs: true,
-};
 
 @Injectable()
 export class BandsRepository extends Repository<Band> {
@@ -100,15 +96,33 @@ export class BandsRepository extends Repository<Band> {
   }
 
   /**
-   * Find one band with all relations. Collections are fetched with separate
-   * queries to avoid a members x albums x songs x events row explosion.
+   * Find one band with its country, members, albums (with songs), songs and
+   * events. The collections are loaded by foreign key, not as relations:
+   * joining them all multiplies the rows, and TypeORM's separate-query
+   * loading takes time quadratic in their size (seconds for a few thousand
+   * events).
    */
   async findOneWithRelations(id: number): Promise<Band | null> {
-    return this.findOne({
+    const band = await this.findOne({
       where: { id },
-      relations: DETAIL_RELATIONS,
-      relationLoadStrategy: 'query',
+      relations: { country: true },
     });
+    if (!band) {
+      return null;
+    }
+    const where = { band: { id } };
+    const order = { id: 'ASC' } as const;
+    [band.members, band.albums, band.songs, band.events] = await Promise.all([
+      this.manager.find(Member, { where, order }),
+      this.manager.find(Album, {
+        where,
+        order: { id: 'ASC', songs: { id: 'ASC' } },
+        relations: { songs: true },
+      }),
+      this.manager.find(Song, { where, order }),
+      this.manager.find(Event, { where, order }),
+    ]);
+    return band;
   }
 
   /**

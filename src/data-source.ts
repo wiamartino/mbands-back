@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { config } from 'dotenv';
 import { join } from 'path';
 
+import { databaseSsl } from './common/database-ssl';
 import { Band } from './bands/entities/band.entity';
 import { Member } from './members/entities/member.entity';
 import { Album } from './albums/entities/album.entity';
@@ -31,6 +32,8 @@ export default new DataSource({
     ? undefined
     : configService.get('DB_PASSWORD') || 'password',
   database: databaseUrl ? undefined : configService.get('DB_NAME') || 'mbands',
+  // Same TLS settings as the app
+  ssl: databaseSsl(),
   entities: [
     Band,
     Member,

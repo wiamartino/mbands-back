@@ -20,32 +20,38 @@ import { RolesGuard } from '../auth/roles/roles.guard';
 import { RequireRole } from '../auth/roles/require-role.decorator';
 import { RoleName } from '../auth/roles/role-name.enum';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { ApiErrors } from '../common/api-errors';
 import { ParseIdPipe } from '../common/int-range';
 
 @ApiTags('Songs')
 @ApiBearerAuth('access-token')
+@ApiErrors(401, 429)
 @Controller('songs')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class SongsController {
   constructor(private readonly songsService: SongsService) {}
 
   @RequireRole(RoleName.Editor)
+  @ApiErrors(400, 404)
   @Post()
   create(@Body() createSongDto: CreateSongDto) {
     return this.songsService.create(createSongDto);
   }
 
+  @ApiErrors(400)
   @Get()
   findAll(@Query() pagination: PaginationQueryDto = new PaginationQueryDto()) {
     return this.songsService.findAll(pagination);
   }
 
+  @ApiErrors(400, 404)
   @Get(':id')
   findOne(@Param('id', ParseIdPipe) id: number) {
     return this.songsService.findOne(id);
   }
 
   @RequireRole(RoleName.Editor)
+  @ApiErrors(400, 404)
   @Patch(':id')
   update(
     @Param('id', ParseIdPipe) id: number,
@@ -55,6 +61,7 @@ export class SongsController {
   }
 
   @RequireRole(RoleName.Admin)
+  @ApiErrors(400, 404, 409)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('id', ParseIdPipe) id: number): Promise<void> {
