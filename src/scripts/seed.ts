@@ -15,6 +15,12 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { RoleName } from '../auth/roles/role-name.enum';
 
+/**
+ * A value for a `date` column. A Date object would be stored as its day in
+ * the local time zone: one day early anywhere west of UTC.
+ */
+const day = (value: string) => value as unknown as Date;
+
 async function seed() {
   const app = await NestFactory.create(AppModule);
   const bandRepo = app.get<Repository<Band>>(getRepositoryToken(Band));
@@ -145,7 +151,7 @@ async function seed() {
       name: 'James Hetfield',
       instrument: 'Vocals',
       band: metallica,
-      joinDate: new Date('1981-10-28'),
+      joinDate: day('1981-10-28'),
       isActive: true,
       biography:
         'Co-founder, lead vocalist, rhythm guitarist, and primary songwriter for Metallica.',
@@ -159,7 +165,7 @@ async function seed() {
       name: 'Lars Ulrich',
       instrument: 'Drums',
       band: metallica,
-      joinDate: new Date('1981-10-28'),
+      joinDate: day('1981-10-28'),
       isActive: true,
       biography: 'Danish musician and co-founder of Metallica.',
     });
@@ -174,8 +180,8 @@ async function seed() {
       name: 'David Gilmour',
       instrument: 'Guitar',
       band: pinkFloyd,
-      joinDate: new Date('1968-02-01'),
-      leaveDate: new Date('2014-07-07'),
+      joinDate: day('1968-02-01'),
+      leaveDate: day('2014-07-07'),
       isActive: false,
       biography:
         'English guitarist, singer, and songwriter, best known as a member of Pink Floyd.',
@@ -191,8 +197,8 @@ async function seed() {
       name: 'Björn Ulvaeus',
       instrument: 'Guitar',
       band: abba,
-      joinDate: new Date('1972-01-01'),
-      leaveDate: new Date('1982-12-11'),
+      joinDate: day('1972-01-01'),
+      leaveDate: day('1982-12-11'),
       isActive: false,
       biography:
         'Swedish songwriter, composer, musician, writer, and producer.',
@@ -206,7 +212,7 @@ async function seed() {
       name: 'Angus Young',
       instrument: 'Guitar',
       band: acdc,
-      joinDate: new Date('1973-12-01'),
+      joinDate: day('1973-12-01'),
       isActive: true,
       biography: 'Scottish-Australian guitarist and co-founder of AC/DC.',
     });
@@ -219,8 +225,8 @@ async function seed() {
       name: 'Geddy Lee',
       instrument: 'Vocals',
       band: rush,
-      joinDate: new Date('1968-09-01'),
-      leaveDate: new Date('2018-01-01'),
+      joinDate: day('1968-09-01'),
+      leaveDate: day('2018-01-01'),
       isActive: false,
       biography:
         'Canadian musician, singer, and songwriter, best known as the lead vocalist, bassist, and keyboardist for Rush.',
@@ -237,7 +243,7 @@ async function seed() {
       name: 'Master of Puppets',
       genre: 'Heavy Metal',
       band: metallica,
-      releaseDate: new Date('1986-03-03'),
+      releaseDate: day('1986-03-03'),
       label: 'Elektra Records',
       producer: 'Flemming Rasmussen',
       description:
@@ -256,7 +262,7 @@ async function seed() {
       name: 'The Dark Side of the Moon',
       genre: 'Progressive Rock',
       band: pinkFloyd,
-      releaseDate: new Date('1973-03-01'),
+      releaseDate: day('1973-03-01'),
       label: 'Harvest Records',
       producer: 'Pink Floyd',
       description:
@@ -298,24 +304,22 @@ async function seed() {
     await songRepo.save(money);
   }
 
-  // Associate songs with albums
-  if (masterOfPuppets && masterOfPuppetsSong) {
-    if (!masterOfPuppets.songs) masterOfPuppets.songs = [];
-    const hasSong = masterOfPuppets.songs.some(
-      (s) => s.id === masterOfPuppetsSong.id,
-    );
-    if (!hasSong) {
-      masterOfPuppets.songs = [...masterOfPuppets.songs, masterOfPuppetsSong];
-      await albumRepo.save(masterOfPuppets);
-    }
-  }
-
-  if (darkSideOfTheMoon && money) {
-    if (!darkSideOfTheMoon.songs) darkSideOfTheMoon.songs = [];
-    const hasSong = darkSideOfTheMoon.songs.some((s) => s.id === money.id);
-    if (!hasSong) {
-      darkSideOfTheMoon.songs = [...darkSideOfTheMoon.songs, money];
-      await albumRepo.save(darkSideOfTheMoon);
+  // Associate songs with albums. Adds only the missing link: saving the
+  // album with a new list would remove songs that users added to it
+  for (const [album, song] of [
+    [masterOfPuppets, masterOfPuppetsSong],
+    [darkSideOfTheMoon, money],
+  ] as const) {
+    const linked = await albumRepo.existsBy({
+      id: album.id,
+      songs: { id: song.id },
+    });
+    if (!linked) {
+      await albumRepo
+        .createQueryBuilder()
+        .relation(Album, 'songs')
+        .of(album.id)
+        .add(song.id);
     }
   }
 

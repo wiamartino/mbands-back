@@ -20,10 +20,6 @@ import {
 import { DEFAULT_ROLE } from './roles/role-name.enum';
 import { normalizeIdentifier } from '../common/transformers/normalize-identifier';
 
-// Used to keep login timing similar whether or not the username exists
-const DUMMY_PASSWORD_HASH =
-  '$2b$10$Oc1fCdd/GLsZXqd5H3OPeO6IrGZJP5MIPLfu80QUDpNXEQrb2BfUS';
-
 /**
  * Refresh tokens are JWTs longer than bcrypt's 72-byte input limit, so bcrypt
  * would only compare the (shared) header and payload prefix. A SHA-256 digest
@@ -42,11 +38,17 @@ export type TokenType = 'access' | 'refresh';
 
 @Injectable()
 export class AuthService {
+  /** Compared against when the username does not exist (see validateUser) */
+  private readonly dummyPasswordHash: Promise<string>;
+
   constructor(
     private readonly userService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
-  ) {}
+  ) {
+    // Hashed with the configured cost, or unknown users would answer faster
+    this.dummyPasswordHash = this.hashPassword(randomUUID());
+  }
 
   async validateUser(username: string, password: string) {
     const user = await this.userService.findOne(username);
@@ -55,7 +57,7 @@ export class AuthService {
     // whether the username exists. Never accept plaintext.
     const isMatch: boolean = await bcrypt.compare(
       password,
-      user?.password ?? DUMMY_PASSWORD_HASH,
+      user?.password ?? (await this.dummyPasswordHash),
     );
 
     if (!user || !isMatch || !user.isActive) {
@@ -89,7 +91,9 @@ export class AuthService {
     } catch (error: any) {
       // Handle PostgreSQL unique constraint violations (code 23505)
       if (error.code === '23505') {
-        const field = error.detail?.includes('username') ? 'Username' : 'Email';
+        const field = error.detail?.startsWith('Key (username)')
+          ? 'Username'
+          : 'Email';
         throw new ConflictException(`${field} already exists`);
       }
       throw error;

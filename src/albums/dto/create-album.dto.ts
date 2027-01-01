@@ -9,6 +9,7 @@ import {
   Min,
   Max,
 } from 'class-validator';
+import { DateOnly } from '../../common/transformers/date-only';
 import { Trim } from '../../common/transformers/trim';
 import { INT_MAX } from '../../common/int-range';
 import { IsIsoDate } from '../../common/validators/iso-date.validator';
@@ -25,6 +26,7 @@ export class CreateAlbumDto {
   @Max(INT_MAX)
   readonly bandId: number;
 
+  @DateOnly()
   @IsIsoDate()
   @IsOptional()
   readonly releaseDate?: string;
