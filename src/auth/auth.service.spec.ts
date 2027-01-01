@@ -126,6 +126,22 @@ describe('AuthService', () => {
       expect(result).toBeNull();
     });
 
+    it('compares unknown users against a hash of the configured cost', async () => {
+      const get = jest.fn((key: string) =>
+        key === 'BCRYPT_ROUNDS' ? 12 : undefined,
+      );
+      mockedBcrypt.hash.mockResolvedValueOnce('dummy-12' as never);
+      const withRounds = new AuthService(usersService, jwtService, {
+        get,
+      } as any);
+      expect(bcrypt.hash).toHaveBeenLastCalledWith(expect.any(String), 12);
+
+      mockUsersService.findOne.mockResolvedValue(null);
+      mockedBcrypt.compare.mockResolvedValue(false as never);
+      await withRounds.validateUser('nobody', 'Some-Pass-123');
+      expect(bcrypt.compare).toHaveBeenCalledWith('Some-Pass-123', 'dummy-12');
+    });
+
     it('should still run bcrypt for non-existent user (timing-safe)', async () => {
       mockUsersService.findOne.mockResolvedValue(null);
       mockedBcrypt.compare.mockResolvedValue(false as never);

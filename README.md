@@ -80,7 +80,8 @@ npm run start:dev
 ### With Docker Compose
 
 Runs PostgreSQL and the API together. The API container applies pending
-migrations on startup.
+migrations on startup. Containers that start together take turns (a database
+lock), so running several is safe.
 
 ```bash
 cp .env.example .env
@@ -116,6 +117,7 @@ For local HTTPS in the stack, run `npm run certs:dev` first and set
 | `npm run test:cov` | Unit tests with coverage |
 | `npm run lint` | ESLint (with `--fix`) |
 | `npm run migration:run` | Apply pending migrations (ts-node) |
+| `npm run migration:run:prod` | The same from the compiled build, holding a lock so that only one process migrates at a time; the Docker image runs it on startup |
 | `npm run migration:generate -- src/migrations/Name` | Generate a migration from entity changes |
 | `npm run migration:revert` | Revert the last migration |
 | `npm run seed` / `npm run seed:prod` | Load sample data (password from `SEED_PASSWORD`, or a random one that is printed); `seed:prod` runs the compiled script, e.g. in the container |

@@ -101,7 +101,8 @@ describe('AuthService - Race Condition Fixes', () => {
         'duplicate key value violates unique constraint',
       );
       (dbError as any).code = '23505';
-      (dbError as any).detail = 'Key (email)=(john@test.com) already exists.';
+      (dbError as any).detail =
+        'Key (email)=(my.username@test.com) already exists.';
 
       (usersService.create as jest.Mock).mockRejectedValueOnce(dbError);
 

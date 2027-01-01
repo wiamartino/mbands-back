@@ -1,7 +1,7 @@
 import { ValidateBy, ValidationOptions, buildMessage } from 'class-validator';
 
 /** The date it is now somewhere on Earth: the furthest zone is UTC+14 */
-function latestTodayAnywhere(): string {
+export function latestTodayAnywhere(): string {
   return new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
